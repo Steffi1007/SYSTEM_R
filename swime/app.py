@@ -1,0 +1,72 @@
+"""
+Swime — la musique qui suit ton humeur.
+
+Lancer :  py -m streamlit run app.py      (Windows)
+          python -m streamlit run app.py  (Mac / Linux)
+Le dataset doit être dans data/
+
+Ce fichier gère la navigation (selon que l'utilisateur est connecté ou non)
+et le profil commun (barre latérale). Chaque page est un fichier du dossier pages/.
+"""
+
+import streamlit as st
+
+from swime import etat
+from swime.theme import HUMEURS, appliquer_theme
+
+st.set_page_config(page_title="Swime", page_icon="🎧", layout="wide")
+e = st.session_state
+connecte = etat.uid() is not None
+
+# -- Pages --------------------------------------------------------------------
+lien_partage = "pl" in st.query_params
+page_partage = st.Page("pages/partage.py", title="Playlist partagée", icon="📩",
+                       default=lien_partage)
+
+if connecte:
+    pages = [
+        st.Page("pages/pour_toi.py", title="Pour toi", icon="🎧", default=not lien_partage),
+        st.Page("pages/explorer.py", title="Explorer les genres", icon="🌌"),
+        st.Page("pages/playlists.py", title="Mes playlists", icon="🎶"),
+        st.Page("pages/wrapped.py", title="Mon Wrapped", icon="✨"),
+        st.Page("pages/evaluation.py", title="Évaluation", icon="📊"),
+        st.Page("pages/compte.py", title="Mon compte", icon="👤"),
+    ]
+else:
+    pages = [st.Page("pages/connexion.py", title="Connexion", icon="🔐",
+                     default=not lien_partage)]
+if lien_partage:
+    pages.insert(0, page_partage)
+navigation = st.navigation(pages)
+
+moteur = etat.moteur()
+e.setdefault("humeur", "fete")
+e.setdefault("graine", 0)
+
+# -- Profil commun (barre latérale, seulement si connecté) ----------------------
+with st.sidebar:
+    st.markdown('<p style="font-family:\'Space Grotesk\',sans-serif;font-size:1.6rem;'
+                'font-weight:700;color:var(--sw-accent);margin:0">Swime</p>',
+                unsafe_allow_html=True)
+    if connecte:
+        st.markdown(f"👤 Connecté : **{e.pseudo}**")
+        if st.button("Se déconnecter", width="stretch"):
+            etat.deconnecter()
+            st.rerun()
+        st.markdown("### Ton profil")
+        st.multiselect("Tes genres", moteur.genres, key="genres")
+        st.markdown("**Ton humeur**")
+        choix = st.pills("Humeur", list(HUMEURS), default=e.humeur,
+                         format_func=lambda h: HUMEURS[h]["label"],
+                         label_visibility="collapsed")
+        if choix:
+            e.humeur = choix
+        st.slider("Découverte", 0.0, 1.0, step=0.1, key="decouverte",
+                  help="0 = uniquement tes genres · 1 = ouvert aux genres proches")
+        etat.sauvegarder_profil()
+        st.divider()
+        _, nom_pl = etat.playlist_active()
+        st.caption(f"🎶 Playlist active : **{nom_pl}**  \n❤️ {len(etat.aimes())} morceaux aimés")
+
+appliquer_theme(e.humeur)
+navigation.run()

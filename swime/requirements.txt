@@ -1,0 +1,11 @@
+streamlit>=1.50
+pandas
+numpy
+scikit-learn
+rapidfuzz
+plotly
+qrcode[pil]
+# Commande vocale (optionnel mais recommandé)
+faster-whisper
+# Tests
+pytest
