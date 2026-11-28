@@ -66,9 +66,17 @@ def moteur():
 
 
 # -- Base de données et utilisateur connecté --------------------------------------
-@st.cache_resource
-def db():
+@st.cache_resource(show_spinner="Connexion à la base MySQL...")
+def _db():
     return donnees.connexion()
+
+
+def db():
+    try:
+        return _db()
+    except donnees.ErreurSwime as err:
+        st.error(f"🔌 {err}")
+        st.stop()
 
 
 def uid():

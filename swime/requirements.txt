@@ -5,6 +5,7 @@ scikit-learn
 rapidfuzz
 plotly
 qrcode[pil]
+PyMySQL[rsa]
 # Commande vocale (optionnel mais recommandé)
 faster-whisper
 # Tests

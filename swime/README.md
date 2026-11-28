@@ -4,6 +4,9 @@ La musique qui suit ton humeur : des recommandations selon **ton genre**, **ton 
 
 ## Lancer
 
+Prérequis : **WAMP lancé** (icône verte). La base MySQL `swime` et ses tables sont créées
+automatiquement au premier lancement. Réglages (utilisateur, mot de passe, port) : `swime/config.py`.
+
 Windows (dans le dossier qui contient `app.py`) :
 ```
 py -m pip install -r requirements.txt
@@ -13,7 +16,7 @@ Mac / Linux : remplacer `py` par `python3`.
 
 Le dataset doit être dans `data/spotify-tracks-dataset-detailed.csv`.
 
-Tests : `py -m pytest tests/`
+Tests : `py -m pytest tests/` (les tests des comptes tournent sur SQLite, et aussi sur MySQL si WAMP est lancé, dans une base séparée `swime_test`)
 
 ## Pages
 
@@ -30,7 +33,8 @@ Tests : `py -m pytest tests/`
 
 ## Comptes et confidentialité
 
-- Chaque utilisateur a son compte (pseudo + mot de passe). Profil, playlists et « j'aime » sont enregistrés dans `data/swime.db` (SQLite) et retrouvés à chaque connexion.
+- Chaque utilisateur a son compte (pseudo + mot de passe). Profil, playlists et « j'aime » sont enregistrés dans la base **MySQL `swime`** (visible dans phpMyAdmin) et retrouvés à chaque connexion.
+- Tables : `utilisateurs`, `playlists`, `playlist_morceaux`, `aimes`, `partages` (clés étrangères avec suppression en cascade).
 - Mots de passe hachés (PBKDF2-SHA256, 200 000 itérations, sel aléatoire) : jamais stockés en clair.
 - Message d'erreur identique pour un pseudo inconnu et un mauvais mot de passe (on ne révèle pas quels pseudos existent).
 - Chaque accès à une playlist vérifie qu'elle appartient à l'utilisateur (ou qu'elle lui a été partagée).
@@ -45,7 +49,8 @@ Tests : `py -m pytest tests/`
 | `swime/theme.py` | Thème Neon night : palette, couleurs par humeur, CSS, cartes |
 | `swime/vocal.py` | Commande vocale (Whisper, en local) |
 | `swime/recommandeur.py` | Première version en ligne de commande (référence) |
-| `swime/donnees.py` | Comptes, playlists, j'aime, partages (base SQLite) |
+| `swime/donnees.py` | Comptes, playlists, j'aime, partages (base MySQL) |
+| `swime/config.py` | Réglages de connexion MySQL |
 | `swime/etat.py` | Utilisateur connecté, playlist active, cartes de morceaux |
 | `app.py` | Navigation + profil commun (barre latérale) |
 | `pages/` | Une page = un fichier |
@@ -64,5 +69,5 @@ Tests : `py -m pytest tests/`
 ## Limites actuelles
 
 - Recharger la page (F5) déconnecte : il faut se reconnecter (les données, elles, sont gardées).
-- La base est un fichier local : chaque ordinateur a ses propres comptes. Pour la mise en ligne, remplacer `swime/donnees.py` par une base en ligne (Supabase/PostgreSQL), car le disque de Streamlit Cloud est effacé à chaque redémarrage.
+- La base MySQL de WAMP est sur ton ordinateur : chaque PC du groupe a ses propres comptes. Pour la mise en ligne, il suffit de mettre l'adresse d'une base MySQL en ligne dans `swime/config.py`.
 - Le lien public ne marche pour les amis qu'une fois l'appli en ligne.

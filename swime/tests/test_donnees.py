@@ -5,9 +5,28 @@ from swime import donnees as d
 from swime.donnees import ErreurSwime
 
 
-@pytest.fixture
-def con(tmp_path):
-    return d.connexion(tmp_path / "test.db")
+def _mysql_disponible():
+    try:
+        d.connexion()
+        return True
+    except Exception:
+        return False
+
+
+# Chaque test tourne sur SQLite, et aussi sur MySQL si WAMP est lancé
+# (dans une base de test séparée « swime_test », vidée à chaque test).
+@pytest.fixture(params=["sqlite", "mysql"])
+def con(request, tmp_path, monkeypatch):
+    if request.param == "sqlite":
+        return d.connexion(tmp_path / "test.db")
+    from swime import config
+    monkeypatch.setattr(config, "MYSQL_BASE", "swime_test")
+    if not _mysql_disponible():
+        pytest.skip("MySQL non lancé")
+    base = d.connexion()
+    for table in ["partages", "aimes", "playlist_morceaux", "playlists", "utilisateurs"]:
+        base.execute(f"DELETE FROM {table}")
+    return base
 
 
 def test_creation_et_connexion(con):
@@ -90,7 +109,7 @@ def test_profil_et_suppression_compte(con):
     with pytest.raises(ErreurSwime):
         d.supprimer_compte(con, a, "mauvais")
     d.supprimer_compte(con, a, "motdepasse1")
-    assert con.execute("SELECT COUNT(*) FROM playlists").fetchone()[0] == 0   # tout est effacé
+    assert con.execute("SELECT COUNT(*) AS n FROM playlists").fetchone()["n"] == 0   # tout effacé
 
 
 def test_changer_mot_de_passe(con):
