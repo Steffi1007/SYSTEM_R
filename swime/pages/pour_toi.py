@@ -28,11 +28,12 @@ with col_vocal:
 
 with col_recherche:
     requete = st.text_input("Recherche", key="requete",
-                            placeholder="rap pour le sport, daft punk, musique pour réviser...",
+                            placeholder="rap pour le sport, daft punk, rock des années 80, musique pour réviser...",
                             label_visibility="collapsed")
 
 resultats, req = moteur.recommander(
     genres=e.genres, humeur=e.humeur, requete=requete, n=12, decouverte=e.decouverte,
+    max_par_artiste=etat.max_par_artiste(),
     aleatoire=0.015 if e.graine else 0.0, seed=e.graine)
 
 humeur = req.humeur or e.humeur          # la recherche peut changer l'humeur
@@ -46,6 +47,8 @@ with col_recherche:
         elements.append(HUMEURS[req.humeur]["label"])
     if req.artiste:
         elements.append("🎤 " + req.artiste)
+    if req.decennie:
+        elements.append("📻 Avant 1980" if req.decennie == -1 else f"📻 Années {req.decennie}")
     if req.texte_libre:
         elements.append(f"🔍 « {req.texte_libre} »")
     compris(elements)

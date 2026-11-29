@@ -1,4 +1,5 @@
 data/*.csv
+data/sources/
 data/.cache_swime_*
 data/swime.db
 __pycache__/

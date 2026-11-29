@@ -1,6 +1,7 @@
 """Page « Mes playlists » : créer, générer, compléter et partager des playlists."""
 
 import io
+import re
 
 import qrcode
 import streamlit as st
@@ -56,7 +57,8 @@ with st.expander("✨ Générer une playlist automatiquement"):
     minutes = st.slider("Durée", 10, 120, 30, 5, format="%d min")
     if st.button("Générer", type="primary"):
         res, _ = moteur.recommander(genres=e.genres, humeur=humeur_gen, requete=consigne,
-                                    n=200, decouverte=e.decouverte, max_par_artiste=1)
+                                    n=200, decouverte=e.decouverte,
+                                    max_par_artiste=etat.max_par_artiste())
         total, choisis = 0, []
         for _, m in res.iterrows():
             if total >= minutes * 60_000:
@@ -66,6 +68,40 @@ with st.expander("✨ Générer une playlist automatiquement"):
         e.playlist_active = donnees.creer_playlist(con, uid, nom_gen or "Mon mix Swime", choisis)
         st.toast(f"{len(choisis)} morceaux, {round(total / 60000)} min", icon="✨")
         st.rerun()
+
+# -- Import d'une playlist Spotify ------------------------------------------------
+with st.expander("📥 Importer une playlist Spotify"):
+    st.markdown(
+        "1. Va sur **exportify.net**, connecte-toi avec Spotify et clique sur **Export** à côté "
+        "de ta playlist : tu obtiens un fichier CSV.\n"
+        "2. Dépose ce fichier ici. Swime retrouve les morceaux qui sont dans son catalogue.")
+    fichier = st.file_uploader("Fichier CSV de la playlist", type=["csv"])
+    if fichier is not None:
+        import pandas as pd
+        imp = pd.read_csv(fichier)
+        colonne = lambda *noms: next((c for c in imp.columns if c.lower() in noms), None)
+        c_id = colonne("track uri", "track id", "uri", "spotify_id", "track_id", "id")
+        c_titre = colonne("track name", "track_name", "name", "titre", "title")
+        c_art = colonne("artist name(s)", "artists", "artist", "artiste", "artistes")
+        if not (c_id or (c_titre and c_art)):
+            st.error("Je ne reconnais pas ce fichier : il faut une colonne d'identifiant Spotify, "
+                     "ou des colonnes titre et artiste.")
+        else:
+            lignes = [{"id": r.get(c_id) if c_id else None, "titre": r.get(c_titre, ""),
+                       "artistes": r.get(c_art, "")} for r in imp.to_dict("records")]
+            trouves, manquants = moteur.retrouver(lignes)
+            st.markdown(f"**{len(trouves)} morceaux sur {len(lignes)}** sont dans le catalogue "
+                        f"de Swime.")
+            if manquants:
+                with st.popover(f"Voir les {len(manquants)} introuvables"):
+                    for l in manquants:
+                        st.markdown(f"- {l['titre']} · {l['artistes']}")
+            nom_imp = st.text_input("Nom de la playlist importée",
+                                    value=fichier.name.rsplit(".", 1)[0][:60])
+            if trouves and st.button("Importer", type="primary"):
+                e.playlist_active = donnees.creer_playlist(con, uid, nom_imp, trouves)
+                st.toast(f"{len(trouves)} morceaux importés", icon="📥")
+                st.rerun()
 
 # -- Contenu de la playlist active ----------------------------------------------
 ids = donnees.morceaux_playlist(con, uid, pid)
@@ -143,9 +179,11 @@ else:
             tampon = io.BytesIO()
             image.save(tampon, format="PNG")
             st.image(tampon.getvalue(), width=200)
-            if "localhost" in lien:
-                st.caption("⚠️ Ce lien ne marche que sur cet ordinateur tant que l'appli n'est "
-                           "pas en ligne.")
+            if "localhost" in lien or "127.0.0.1" in lien:
+                st.caption("⚠️ Ce lien ne marche que sur cet ordinateur.")
+            elif re.match(r"https?://\d+\.\d+\.\d+\.\d+", lien):
+                st.caption("📶 Ce lien et ce QR code marchent sur les téléphones et PC connectés "
+                           "au même Wi-Fi que cet ordinateur, tant que Swime est lancé.")
 
     export = pl[["track_name", "artists", "genre"]].assign(
         lien_spotify="https://open.spotify.com/track/" + pl["track_id"])

@@ -5,7 +5,9 @@ from swime.moteur import MoteurSwime
 
 @pytest.fixture(scope="module")
 def moteur():
-    return MoteurSwime("data/spotify-tracks-dataset-detailed.csv")
+    from swime.sources import construire_catalogue
+    morceaux, extras, rapport = construire_catalogue("data")
+    return MoteurSwime(morceaux, extras["par_annee"], rapport)
 
 
 @pytest.mark.parametrize("texte, genres, humeur", [
@@ -60,3 +62,27 @@ def test_genre_respecte_sans_decouverte(moteur):
 def test_diversite_artistes(moteur):
     res, _ = moteur.recommander(["pop"], "fete", "", n=12, max_par_artiste=2)
     assert res["artists"].value_counts().max() <= 2
+
+
+def test_original_avant_les_reprises(moteur):
+    res, _ = moteur.recommander(["pop"], None, "bohemian rapsody", n=3)
+    assert res.iloc[0]["artists"] == "Queen"
+
+
+@pytest.mark.parametrize("texte, decennie", [
+    ("années 80", 1980), ("rock des années 70", 1970), ("hits 2000s", 2000), ("vieux jazz", -1),
+])
+def test_decennie(moteur, texte, decennie):
+    req = moteur.analyser_requete(texte)
+    assert req.decennie == decennie
+    res, _ = moteur.recommander([], None, texte, n=10)
+    if decennie == -1:
+        assert (res["year"] < 1980).all()
+    else:
+        assert res["year"].between(decennie, decennie + 9).all()
+
+
+def test_catalogue_fusionne(moteur):
+    assert len(moteur.df) > 200_000                     # bien plus que le dataset d'origine
+    assert moteur.df["track_id"].is_unique
+    assert moteur.df["genres"].map(len).min() >= 1     # tout morceau a au moins un genre

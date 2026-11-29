@@ -42,6 +42,7 @@ navigation = st.navigation(pages)
 moteur = etat.moteur()
 e.setdefault("humeur", "fete")
 e.setdefault("graine", 0)
+e.setdefault("max_artiste", "Illimité")
 
 # -- Profil commun (barre latérale, seulement si connecté) ----------------------
 with st.sidebar:
@@ -63,6 +64,10 @@ with st.sidebar:
             e.humeur = choix
         st.slider("Découverte", 0.0, 1.0, step=0.1, key="decouverte",
                   help="0 = uniquement tes genres · 1 = ouvert aux genres proches")
+        st.select_slider("Sons max par artiste", options=[1, 2, 3, 5, 10, "Illimité"],
+                         key="max_artiste",
+                         help="Pour varier les artistes, ou au contraire voir tous les sons d'un "
+                              "artiste. Quand tu cherches un artiste, tous ses sons s'affichent.")
         etat.sauvegarder_profil()
         st.divider()
         _, nom_pl = etat.playlist_active()

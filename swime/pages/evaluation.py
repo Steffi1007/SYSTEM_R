@@ -29,6 +29,19 @@ st.markdown(
     "- **Diversité** : part d'artistes différents dans la liste\n"
     "- **Nouveauté** : à quel point on sort des tubes (1 − popularité moyenne)")
 
+# -- Les données ------------------------------------------------------------------
+with st.expander(f"🗂 Les données : {len(moteur.df):,} morceaux · {len(moteur.genres)} genres "
+                 f"· {len(moteur.rapport)} fichiers".replace(",", " "), expanded=False):
+    st.caption("Swime reconnaît chaque fichier par ses colonnes, les met au même format, "
+               "retrouve les genres manquants grâce aux artistes, puis supprime les doublons.")
+    if moteur.rapport:
+        st.dataframe(pd.DataFrame(moteur.rapport).rename(columns={
+            "fichier": "Fichier", "type": "Type", "lignes": "Lignes", "utilisees": "Utilisées",
+            "detail": "Ce qui a été fait"}), hide_index=True, width="stretch")
+    annees = moteur.df["year"].dropna()
+    st.caption(f"Années couvertes : {int(annees.min())} à {int(annees.max())} "
+               f"({len(annees) / len(moteur.df):.0%} des morceaux ont une année connue).")
+
 nb = st.slider("Nombre d'utilisateurs simulés", 20, 200, 60, 20)
 
 

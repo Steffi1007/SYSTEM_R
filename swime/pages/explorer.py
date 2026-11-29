@@ -83,5 +83,27 @@ with c2:
               on_click=ajouter_genre)
 
 titre_section("Incontournables en", genre)
-res, _ = moteur.recommander(genres=[genre], humeur=None, n=6, decouverte=0)
+res, _ = moteur.recommander(genres=[genre], humeur=None, n=6, decouverte=0,
+                            max_par_artiste=etat.max_par_artiste())
 etat.grille(res, prefixe="ex")
+
+# -- 100 ans de musique (data_by_year) ------------------------------------------
+if moteur.annees is not None:
+    titre_section("100 ans de", "musique")
+    st.caption("Comment le son a évolué de 1921 à 2020 (moyenne des morceaux de chaque année).")
+    criteres = {"energy": "Énergie", "danceability": "Dansant", "valence": "Joie",
+                "acousticness": "Acoustique", "speechiness": "Paroles"}
+    choisis = st.multiselect("Caractéristiques", list(criteres), default=["energy", "acousticness",
+                             "danceability"], format_func=criteres.get)
+    if choisis:
+        evolution = moteur.annees.melt(id_vars="year", value_vars=choisis,
+                                       var_name="Caractéristique", value_name="Valeur")
+        evolution["Caractéristique"] = evolution["Caractéristique"].map(criteres)
+        fig = px.line(evolution, x="year", y="Valeur", color="Caractéristique")
+        fig.update_layout(xaxis_title=None, yaxis_title=None, legend_title=None)
+        st.plotly_chart(styliser_figure(fig, 380), width="stretch")
+    decennie = st.select_slider("Écouter une décennie", options=list(range(1920, 2030, 10)),
+                                value=1980, format_func=lambda d: f"Années {d}")
+    res, _ = moteur.recommander(genres=e.genres, humeur=e.humeur, requete=f"annees {decennie}",
+                                n=6, decouverte=0.6, max_par_artiste=etat.max_par_artiste())
+    etat.grille(res, humeur=e.humeur, prefixe="dec")

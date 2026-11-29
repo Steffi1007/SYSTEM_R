@@ -192,13 +192,15 @@ def titre_section(texte, mot_accent=""):
                 unsafe_allow_html=True)
 
 
-def carte_morceau(titre, artistes, raisons=(), match=None):
+def carte_morceau(titre, artistes, raisons=(), match=None, annee=None):
     """
     HTML d'une carte de morceau. Le lecteur Spotify s'affiche en dessous.
     raisons : liste de (type, texte) venant du moteur, type = genre | humeur | recherche
     """
     icones = {"genre": "🎸", "humeur": "", "recherche": "🔍"}
     artistes = artistes.replace(";", ", ")
+    if annee and annee == annee:          # annee == annee : écarte les NaN
+        artistes += f" · {int(annee)}"
     badges = "".join(f'<span class="sw-badge {t}">{icones.get(t, "")} {txt}</span>'
                      for t, txt in raisons)
     if match is not None:

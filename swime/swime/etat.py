@@ -12,40 +12,37 @@ import streamlit as st
 
 from swime import donnees
 from swime.moteur import MoteurSwime
+from swime.sources import construire_catalogue, lister_fichiers
 from swime.theme import HUMEURS, carte_morceau
 
 DOSSIER_DATA = Path(__file__).resolve().parent.parent / "data"
-NOM_DATA = "spotify-tracks-dataset-detailed.csv"
 
 
-def trouver_dataset():
-    """Le CSV dans data/ : le nom attendu, sinon n'importe quel .csv du dossier."""
-    attendu = DOSSIER_DATA / NOM_DATA
-    if attendu.exists():
-        return attendu
-    autres = sorted(DOSSIER_DATA.glob("*.csv*"))
-    return autres[0] if autres else None
+def fichiers_donnees():
+    """Tous les CSV de data/ et data/sources/."""
+    return sorted(DOSSIER_DATA.glob("*.csv")) + sorted(DOSSIER_DATA.glob("sources/*.csv"))
 
 
-def _empreinte(chemin):
-    """Change si le CSV ou le code du moteur change -> le cache est alors refait."""
-    code = Path(__file__).with_name("moteur.py").read_bytes()
-    infos = f"{chemin.stat().st_size}-{chemin.stat().st_mtime_ns}".encode()
-    return hashlib.md5(code + infos).hexdigest()[:12]
+def _empreinte(fichiers):
+    """Change si un fichier de données ou le code de préparation change -> cache refait."""
+    dossier_code = Path(__file__).parent
+    contenu = b"".join((dossier_code / f).read_bytes() for f in ("moteur.py", "sources.py"))
+    infos = "|".join(f"{f.name}-{f.stat().st_size}-{f.stat().st_mtime_ns}" for f in fichiers)
+    return hashlib.md5(contenu + infos.encode()).hexdigest()[:12]
 
 
-@st.cache_resource(show_spinner="Swime se prépare... (le tout premier lancement prend "
-                                "environ une minute, les suivants quelques secondes)")
-def _charger(chemin):
-    chemin = Path(chemin)
-    cache = DOSSIER_DATA / f".cache_swime_{_empreinte(chemin)}.pkl"
+@st.cache_resource(show_spinner="Swime prépare le catalogue... (le tout premier lancement "
+                                "prend 1 à 3 minutes, les suivants quelques secondes)")
+def _charger(empreinte):
+    cache = DOSSIER_DATA / f".cache_swime_{empreinte}.pkl"
     if cache.exists():
         try:
             with open(cache, "rb") as f:
                 return pickle.load(f)
         except Exception:
             cache.unlink(missing_ok=True)       # cache abîmé : on le refait
-    m = MoteurSwime(chemin)
+    morceaux, extras, rapport = construire_catalogue(DOSSIER_DATA)
+    m = MoteurSwime(morceaux, annees=extras["par_annee"], rapport=rapport)
     for ancien in DOSSIER_DATA.glob(".cache_swime_*.pkl"):
         ancien.unlink(missing_ok=True)
     try:
@@ -57,12 +54,13 @@ def _charger(chemin):
 
 
 def moteur():
-    chemin = trouver_dataset()
-    if chemin is None:
-        st.error(f"Le fichier du dataset est introuvable.\n\nPlace le fichier CSV Spotify dans "
-                 f"ce dossier, puis recharge la page :\n\n`{DOSSIER_DATA}`")
+    fichiers = fichiers_donnees()
+    if not lister_fichiers(DOSSIER_DATA).get("morceaux_genre") and \
+            not lister_fichiers(DOSSIER_DATA).get("morceaux"):
+        st.error(f"Aucun dataset de morceaux trouvé.\n\nPlace les fichiers CSV dans ce dossier "
+                 f"(ou dans son sous-dossier sources), puis recharge la page :\n\n`{DOSSIER_DATA}`")
         st.stop()
-    return _charger(str(chemin))
+    return _charger(_empreinte(fichiers))
 
 
 # -- Base de données et utilisateur connecté --------------------------------------
@@ -92,6 +90,7 @@ def connecter(identifiant):
     e.genres = profil.get("genres", ["pop", "hip-hop"])
     e.humeur = profil.get("humeur", "fete")
     e.decouverte = profil.get("decouverte", 0.3)
+    e.max_artiste = profil.get("max_artiste", "Illimité")
     e.graine = 0
     pls = donnees.mes_playlists(db(), identifiant)
     e.playlist_active = pls[0]["id"] if pls else None
@@ -104,10 +103,16 @@ def deconnecter():
 
 def sauvegarder_profil():
     e = st.session_state
-    profil = {"genres": list(e.genres), "humeur": e.humeur, "decouverte": e.decouverte}
+    profil = {"genres": list(e.genres), "humeur": e.humeur, "decouverte": e.decouverte,
+              "max_artiste": e.get("max_artiste", "Illimité")}
     if e.get("_profil_enregistre") != profil:
         donnees.enregistrer_profil(db(), uid(), profil)
         e._profil_enregistre = profil
+
+
+def max_par_artiste():
+    v = st.session_state.get("max_artiste", "Illimité")
+    return None if v == "Illimité" else int(v)
 
 
 def humeur_label(cle):
@@ -149,10 +154,32 @@ def morceaux(track_ids):
     return sous.loc[[t for t in track_ids if t in sous.index]].reset_index()
 
 
+def ip_locale():
+    """Adresse de ce PC sur le réseau local (Wi-Fi), ex. 192.168.1.20."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))      # aucun paquet n'est envoyé
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+def adresse_swime():
+    """Adresse de Swime joignable par les autres appareils (pour les liens et QR codes)."""
+    from swime import config
+    from urllib.parse import urlsplit
+    if config.URL_PUBLIQUE:
+        return config.URL_PUBLIQUE.rstrip("/")
+    morceaux = urlsplit(str(st.context.url))
+    hote, port = morceaux.hostname or "localhost", morceaux.port
+    if hote in ("localhost", "127.0.0.1", "::1"):
+        hote = ip_locale() or hote               # localhost ne marche que sur ce PC
+    return f"{morceaux.scheme or 'http'}://{hote}{f':{port}' if port else ''}"
+
+
 def lien_public(jeton):
-    base = str(st.context.url).split("?")[0].rstrip("/")
-    base = base.rsplit("/", 1)[0] if base.count("/") > 2 else base   # retire le nom de page
-    return f"{base}/?pl={jeton}"
+    return f"{adresse_swime()}/?pl={jeton}"
 
 
 # -- Cartes -------------------------------------------------------------------
@@ -170,8 +197,8 @@ def grille(resultats, humeur=None, prefixe="g", colonnes=3, lecteur=True):
             raisons = raisons if isinstance(raisons, list) else [("genre", m["genre"])]
             raisons = [(t, f"{humeur_label(humeur)} {txt}" if t == "humeur" and humeur else txt)
                        for t, txt in raisons]
-            st.markdown(carte_morceau(m["track_name"], m["artists"], raisons, m.get("match")),
-                        unsafe_allow_html=True)
+            st.markdown(carte_morceau(m["track_name"], m["artists"], raisons, m.get("match"),
+                                      m.get("year")), unsafe_allow_html=True)
             if lecteur:
                 st.iframe(f"https://open.spotify.com/embed/track/{m['track_id']}?theme=0",
                           height=80)

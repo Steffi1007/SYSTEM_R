@@ -136,6 +136,8 @@ class Requete:
     genres: list = field(default_factory=list)
     humeur: str | None = None
     artiste: str | None = None     # artiste reconnu (même avec une faute de frappe)
+    decennie: int | None = None    # ex. 1980 pour « années 80 »
+    tendance: bool = False         # « du moment », « tendances », « ce que les jeunes écoutent »
     texte_libre: str = ""          # ce qui reste : titre potentiel
 
     def resume(self):
@@ -146,6 +148,10 @@ class Requete:
             morceaux.append("Humeur : " + self.humeur)
         if self.artiste:
             morceaux.append("Artiste : " + self.artiste)
+        if self.decennie:
+            morceaux.append("Avant 1980" if self.decennie == -1 else f"Années {self.decennie}")
+        if self.tendance:
+            morceaux.append("Tendances")
         if self.texte_libre:
             morceaux.append(f"Titre : « {self.texte_libre} »")
         return morceaux
@@ -155,16 +161,27 @@ class Requete:
 # Moteur
 # ---------------------------------------------------------------------------
 class MoteurSwime:
-    def __init__(self, chemin_csv):
-        self.df = self._charger(chemin_csv)
+    def __init__(self, source, annees=None, rapport=None):
+        """source : chemin d'un CSV, ou DataFrame déjà fusionné (voir swime/sources.py)."""
+        self.annees = annees          # évolution par année (graphique), ou None
+        self.rapport = rapport or []  # ce qui a été fait de chaque fichier
+        self.df = self._charger(source)
         self.genres = sorted({g for gs in self.df["genres"] for g in gs})
         self._preparer_genres()
         self._preparer_recherche()
 
     # -- Préparation --------------------------------------------------------
     @staticmethod
-    def _charger(chemin):
-        brut = pd.read_csv(chemin)
+    def _charger(source):
+        brut = source.copy() if isinstance(source, pd.DataFrame) else pd.read_csv(source)
+        if "year" not in brut:
+            brut["year"] = np.nan
+        if "genre_principal" not in brut:
+            brut["genre_principal"] = brut["track_genre"]
+        if "tendance" not in brut:
+            brut["tendance"] = False
+        if "pays_top" not in brut:
+            brut["pays_top"] = ""
         brut = brut.drop(columns=[c for c in brut.columns if c.startswith("Unnamed")])
         brut = brut.dropna(subset=["track_name", "artists"])
 
@@ -176,9 +193,19 @@ class MoteurSwime:
         # Même titre + même artiste sur plusieurs albums -> on garde le plus populaire
         df["cle"] = df["track_name"].str.lower().str.strip() + "|" + df["artists"].str.lower()
         genres_par_cle = _regrouper(df["cle"], df["genres"])
+        annee_par_cle = df.dropna(subset=["year"]).groupby("cle")["year"].min()
+        tendance_par_cle = brut.assign(cle=brut["track_name"].str.lower().str.strip() + "|"
+                                       + brut["artists"].str.lower()).groupby("cle")["tendance"].any()
+        pays_par_cle = brut[brut["pays_top"] != ""].assign(
+            cle=lambda d: d["track_name"].str.lower().str.strip() + "|" + d["artists"].str.lower()
+        ).groupby("cle")["pays_top"].first()
         df = df.sort_values("popularity", ascending=False).drop_duplicates("cle")
         df["genres"] = df["cle"].map(genres_par_cle)
-        df["genre"] = df["genres"].str[0]
+        df["year"] = df["cle"].map(annee_par_cle)          # année connue par l'un des fichiers
+        df["tendance"] = df["cle"].map(tendance_par_cle).fillna(False).astype(bool)
+        df["pays_top"] = df["cle"].map(pays_par_cle).fillna("")
+        df["genre"] = df["genre_principal"].where(
+            [p in gs for p, gs in zip(df["genre_principal"], df["genres"])], df["genres"].str[0])
 
         df["tempo_n"] = (df["tempo"] / 200).clip(0, 1)
         df["loudness_n"] = ((df["loudness"] + 60) / 60).clip(0, 1)
@@ -254,6 +281,28 @@ class MoteurSwime:
         reste = " " + normaliser(texte) + " "
         if not reste.strip():
             return req
+
+        # 0. Décennie : « années 80 », « 80s », « années 2000 », « 1975 »...
+        motif = re.search(r"\b(?:annees?|an)\s*(\d{2,4})\b|\b(\d{2,4})\s*'?s\b|\b(19\d{2}|20[0-2]\d)\b",
+                          reste)
+        if motif:
+            n = int(next(g for g in motif.groups() if g))
+            if n < 100:
+                n += 1900 if n >= 20 else 2000
+            if 1920 <= n <= 2029:
+                req.decennie = n // 10 * 10
+                reste = reste.replace(motif.group(0), " ")
+        for mot in (" vieux ", " vieilles ", " retro ", " oldies ", " ancien ", " anciens "):
+            if mot in reste and not req.decennie:
+                req.decennie = -1           # « vieux » = avant 1980
+                reste = reste.replace(mot, " ")
+
+        for expr in ("du moment", "en ce moment", "tendances", "tendance", "actuel", "actuelle",
+                     "actuels", "les jeunes", "jeunes", "trending", "hits du moment", "top 50",
+                     "nouveautes", "nouveaute", "ca tourne"):
+            if f" {expr} " in reste:
+                req.tendance = True
+                reste = reste.replace(f" {expr} ", " ")
 
         # 1. Humeurs (expressions les plus longues d'abord)
         mots_h = sorted(((m, h) for h, ms in MOTS_HUMEUR.items() for m in ms),
@@ -346,6 +395,7 @@ class MoteurSwime:
             if artiste:
                 s_tfidf = s_tfidf + 0.2 * masque_artiste
             top = np.argsort(-s_tfidf)[:300]
+            s_texte = np.zeros(n)
             mots_q = normaliser(requete).split()
             for i in top:
                 mots_doc = self._textes_norm[i].split()
@@ -358,11 +408,12 @@ class MoteurSwime:
                 # part du titre qui correspond à la recherche (favorise « Get Lucky »
                 # plutôt que « I Always Get Lucky with You »)
                 precision = np.mean([max(fuzz.ratio(c, q) for q in mots_q) >= 80 for c in coeur])
-                s_txt = (0.5 * couverture + 0.3 * precision
-                         + 0.1 * min(s_tfidf[i], 1) + 0.1 * self._pop[i])
-                score[i] = max(score[i], s_txt)
-            meilleur = int(np.argmax(score))
-            if score[meilleur] >= 0.6:
+                s_texte[i] = (0.5 * couverture + 0.3 * precision
+                              + 0.1 * min(s_tfidf[i], 1) + 0.1 * self._pop[i])
+            meilleur = int(np.argmax(s_texte))
+            # le meilleur résultat se détache nettement des titres seulement ressemblants
+            score = np.maximum(score, 0.85 * s_texte)
+            if s_texte[meilleur] >= 0.6:
                 reference = self.df.iloc[meilleur]
                 score[meilleur] = 1.0
 
@@ -381,7 +432,7 @@ class MoteurSwime:
 
     # -- Recommandation -----------------------------------------------------
     def recommander(self, genres=None, humeur=None, requete="", n=12,
-                    decouverte=0.3, max_par_artiste=2, aleatoire=0.0, seed=None):
+                    decouverte=0.3, max_par_artiste=None, aleatoire=0.0, seed=None):
         """
         genres     : genres préférés de l'utilisateur (liste)
         humeur     : clé de PROFILS_HUMEUR (ou None)
@@ -409,8 +460,8 @@ class MoteurSwime:
             w = {"genre": 0.10, "humeur": 0.15, "recherche": 0.70, "pop": 0.05}
         else:
             w = {"genre": 0.50, "humeur": 0.42, "recherche": 0.0, "pop": 0.08}
-        if not humeur_eff:
-            w["genre"] += w["humeur"]; w["humeur"] = 0
+        if not humeur_eff:          # pas d'humeur : son poids va à la recherche s'il y en a une
+            w["recherche" if reference is not None else "genre"] += w["humeur"]; w["humeur"] = 0
         if not genres_eff:
             w["humeur"] += w["genre"]; w["genre"] = 0
 
@@ -422,12 +473,25 @@ class MoteurSwime:
 
         res = self.df.assign(score=score, s_genre=s_genre, s_humeur=s_humeur,
                              s_recherche=s_rech)
+        if req.tendance:
+            # morceaux des tops actuels ; à défaut, les morceaux récents et populaires
+            masque = res["tendance"] if res["tendance"].any() else \
+                (res["year"] >= 2018) & (res["popularity"] >= 60)
+            res = res[masque]
+        if req.decennie:
+            annee = res["year"]
+            res = res[annee < 1980] if req.decennie == -1 else \
+                res[(annee >= req.decennie) & (annee < req.decennie + 10)]
         res = res.sort_values("score", ascending=False).head(400)
         res = res.drop_duplicates(subset=["coeur", "artists"])   # pas 2 versions du même titre
         # Diversité : pas plus de N morceaux par artiste
-        limite = np.where(res["artists"].str.contains(req.artiste or "\x00", regex=False),
-                          max(max_par_artiste, n // 2), max_par_artiste)
-        res = res[res.groupby("artists").cumcount().to_numpy() < limite].head(n)
+        # Variété : nombre max de sons par artiste (None = pas de limite).
+        # Quand on cherche un artiste, tous ses sons peuvent s'afficher.
+        if max_par_artiste:
+            limite = np.where(res["artists"].str.contains(req.artiste or "\x00", regex=False),
+                              n, max_par_artiste)
+            res = res[res.groupby("artists").cumcount().to_numpy() < limite]
+        res = res.head(n)
 
         res = res.assign(raisons=[self._raisons(r, genres_eff, humeur_eff, reference, req.artiste)
                                   for _, r in res.iterrows()])
@@ -451,6 +515,34 @@ class MoteurSwime:
         res["raisons"] = [[("genre", r["genre"]), ("recherche", "Proche de ta playlist")]
                           for _, r in res.iterrows()]
         return res.reset_index(drop=True)
+
+    def retrouver(self, lignes):
+        """
+        Retrouve dans le catalogue des morceaux venant d'ailleurs (ex. export d'une playlist
+        Spotify). lignes : liste de dicts {id, titre, artistes}.
+        Correspondance par identifiant Spotify, sinon par titre + premier artiste.
+        Renvoie (track_ids trouvés, lignes introuvables).
+        """
+        if not hasattr(self, "_index_titres"):
+            premiers = normaliser_serie(self.df["artists"].str.split(";").str[0])
+            self._index_titres = dict(zip(pd.Series(self._titres_coeur) + "|" + premiers,
+                                          self.df["track_id"]))
+            self._ids = set(self.df["track_id"])
+        trouves, manquants = [], []
+        for l in lignes:
+            tid = str(l.get("id") or "").strip()
+            tid = re.split(r"[:/]", tid)[-1].split("?")[0] if tid else ""
+            if tid in self._ids:
+                trouves.append(tid)
+                continue
+            titre = normaliser(re.split(r" \(| - | \[", str(l.get("titre", "")))[0])
+            artiste = normaliser(re.split(r"[;,]", str(l.get("artistes", "")))[0])
+            cle = f"{titre}|{artiste}"
+            if cle in self._index_titres:
+                trouves.append(self._index_titres[cle])
+            else:
+                manquants.append(l)
+        return list(dict.fromkeys(trouves)), manquants
 
     def humeur_dominante(self, track_ids):
         """L'humeur dont le profil est le plus proche de la moyenne des morceaux."""
