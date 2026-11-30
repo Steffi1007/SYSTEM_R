@@ -3,13 +3,38 @@
 import random
 
 import streamlit as st
+from rapidfuzz import fuzz, process
+from streamlit_searchbox import st_searchbox
 
 from swime import etat, vocal
+from swime.moteur import normaliser
 from swime.theme import HUMEURS, appliquer_theme, compris, logo, titre_section
 
 e = st.session_state
 moteur = etat.moteur()
 e.setdefault("requete", "")
+
+
+def suggestions_musique(texte):
+    """Propose rapidement des titres/artistes du catalogue pendant la saisie."""
+    terme = normaliser(texte)
+    if len(terme) < 2:
+        return []
+    correspondances = process.extract(
+        terme, moteur._textes_norm, scorer=fuzz.WRatio, limit=8, score_cutoff=52)
+    options, vus = [], set()
+    for _, _, index in correspondances:
+        morceau = moteur.df.iloc[index]
+        track_id = str(morceau["track_id"])
+        if track_id in vus:
+            continue
+        vus.add(track_id)
+        artistes = str(morceau["artists"]).replace(";", ", ")
+        libelle = f"{morceau['track_name']} — {artistes}"
+        # Le texte renvoyé à la recherche précise le titre et l'artiste choisis.
+        options.append((libelle, f"{morceau['track_name']} {artistes}"))
+    return options
+
 
 logo()
 col_recherche, col_vocal = st.columns([6, 1])
@@ -22,14 +47,27 @@ with col_vocal:
                 e.dernier_audio = audio.file_id
                 with st.spinner("Je t'écoute..."):
                     e.requete = vocal.transcrire(audio)
+                e.requete_revision = e.get("requete_revision", 0) + 1
                 st.rerun()
         else:
             st.caption("Installe la reconnaissance vocale :\n\n`py -m pip install faster-whisper`")
 
 with col_recherche:
-    requete = st.text_input("Recherche", key="requete",
-                            placeholder="rap pour le sport, daft punk, rock des années 80, musique pour réviser...",
-                            label_visibility="collapsed")
+    revision = e.get("requete_revision", 0)
+    valeur = st_searchbox(
+        suggestions_musique,
+        key=f"recherche_musique_{revision}",
+        label="Recherche",
+        placeholder="Tape un titre ou un artiste…",
+        default=e.get("requete") or None,
+        default_searchterm=e.get("requete", ""),
+        default_use_searchterm=True,
+        edit_after_submit="option",
+        debounce=250,
+        help="Les suggestions du catalogue apparaissent pendant la saisie.",
+    )
+    requete = str(valeur or "")
+    e.requete = requete
 
 resultats, req = moteur.recommander(
     genres=e.genres, humeur=e.humeur, requete=requete, n=12, decouverte=e.decouverte,
