@@ -3,11 +3,10 @@
 import random
 
 import streamlit as st
-from rapidfuzz import fuzz, process
 from streamlit_searchbox import st_searchbox
 
 from swime import etat, vocal
-from swime.moteur import normaliser
+from swime.moteur import normaliser, normaliser_serie
 from swime.theme import HUMEURS, appliquer_theme, compris, logo, titre_section
 
 e = st.session_state
@@ -16,19 +15,38 @@ e.setdefault("requete", "")
 
 
 def suggestions_musique(texte):
-    """Propose rapidement des titres/artistes du catalogue pendant la saisie."""
+    """Suggère les titres et artistes dont le nom commence par le texte saisi."""
     terme = normaliser(texte)
     if len(terme) < 2:
         return []
-    correspondances = process.extract(
-        terme, moteur._textes_norm, scorer=fuzz.WRatio, limit=8, score_cutoff=52)
-    options, vus = [], set()
-    for _, _, index in correspondances:
+
+    # Prépare les champs une seule fois : le composant rappelle cette fonction
+    # à chaque saisie, donc on évite de normaliser tout le catalogue à répétition.
+    if not hasattr(moteur, "_swime_prefix_suggestions"):
+        artistes_norm = normaliser_serie(moteur.df["artists"], garder=";")
+        moteur._swime_prefix_suggestions = [
+            (titre, tuple(a for a in artistes.split(";") if a), index)
+            for index, (titre, artistes) in enumerate(
+                zip(moteur._titres_norm, artistes_norm.tolist()))
+        ]
+
+    correspondances = []
+    for titre_norm, artistes_norm, index in moteur._swime_prefix_suggestions:
+        if titre_norm.startswith(terme):
+            correspondances.append((0, index))  # priorité aux titres
+        elif any(artiste.startswith(terme) for artiste in artistes_norm):
+            correspondances.append((1, index))  # puis aux artistes
+
+    def ordre_suggestion(item):
+        popularite = moteur.df["popularity"].iat[item[1]]
+        popularite = float(popularite) if popularite == popularite else 0.0
+        return item[0], -popularite, item[1]
+
+    correspondances.sort(key=ordre_suggestion)
+
+    options = []
+    for _, index in correspondances[:8]:
         morceau = moteur.df.iloc[index]
-        track_id = str(morceau["track_id"])
-        if track_id in vus:
-            continue
-        vus.add(track_id)
         artistes = str(morceau["artists"]).replace(";", ", ")
         libelle = f"{morceau['track_name']} — {artistes}"
         # Le texte renvoyé à la recherche précise le titre et l'artiste choisis.
