@@ -39,8 +39,12 @@ with st.expander(f"🗂 Les données : {len(moteur.df):,} morceaux · {len(moteu
             "fichier": "Fichier", "type": "Type", "lignes": "Lignes", "utilisees": "Utilisées",
             "detail": "Ce qui a été fait"}), hide_index=True, width="stretch")
     annees = moteur.df["year"].dropna()
-    st.caption(f"Années couvertes : {int(annees.min())} à {int(annees.max())} "
-               f"({len(annees) / len(moteur.df):.0%} des morceaux ont une année connue).")
+    if annees.empty:
+        st.caption("Années de sortie : non renseignées dans les fichiers du catalogue.")
+    else:
+        part_annees = len(annees) / len(moteur.df) if len(moteur.df) else 0
+        st.caption(f"Années couvertes : {int(annees.min())} à {int(annees.max())} "
+                   f"({part_annees:.0%} des morceaux ont une année connue).")
 
 nb = st.slider("Nombre d'utilisateurs simulés", 20, 200, 60, 20)
 

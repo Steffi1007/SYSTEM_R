@@ -4,3 +4,4 @@ data/.cache_swime_*
 data/swime.db
 __pycache__/
 .pytest_cache/
+.streamlit/secrets.toml

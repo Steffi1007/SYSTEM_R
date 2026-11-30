@@ -161,14 +161,22 @@ else:
         st.info("Ce morceau n'a pas d'identifiant Spotify exploitable pour le lecteur.")
 
     for i, m in pl.iterrows():
-        a, b, c = st.columns([6, 3, 1])
+        a, b, c, d = st.columns([5, 2.5, 1.5, 1])
         a.markdown(f"**{i + 1}. {m['track_name']}**  \n{m['artists'].replace(';', ', ')}")
-        if a.button("▶ Lire dans Swime", key=f"play{pid}{m['track_id']}"):
-            e.morceau_en_lecture = str(m["track_id"])
-            st.rerun()
+        id_morceau = str(m["track_id"])
+        match_id = re.search(r"(?:track/|spotify:track:)([A-Za-z0-9]+)", id_morceau)
+        spotify_id = match_id.group(1) if match_id else id_morceau
+        if re.fullmatch(r"[A-Za-z0-9]{22}", spotify_id):
+            a.link_button("▶ Écouter sur Spotify",
+                          f"https://open.spotify.com/track/{spotify_id}",
+                          help="Ouvre le lecteur Spotify pour lancer ce morceau.")
+        else:
+            a.caption("Lecture Spotify indisponible pour ce morceau.")
         b.caption(f"{m['genre']} · {int(m['duration_ms'] // 60000)}:"
                   f"{int(m['duration_ms'] % 60000 // 1000):02d}")
-        if c.button("🗑", key=f"del{m['track_id']}", help="Retirer"):
+        if c.button("🎬 Clip", key=f"clip{pid}{m['track_id']}", help="Aperçu du clip"):
+            etat.ouvrir_apercu_clip(m["track_id"], m["track_name"], m["artists"])
+        if d.button("🗑", key=f"del{m['track_id']}", help="Retirer"):
             donnees.retirer_morceau(con, uid, pid, m["track_id"])
             st.rerun()
 
