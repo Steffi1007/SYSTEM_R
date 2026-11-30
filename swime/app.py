@@ -50,7 +50,7 @@ with st.sidebar:
                 'font-weight:700;color:var(--sw-accent);margin:0">Swime</p>',
                 unsafe_allow_html=True)
     if connecte:
-        st.markdown(f"👤 Connecté : **{e.pseudo}**")
+        st.markdown(f"👤 User : **{e.pseudo}**")
         if st.button("Se déconnecter", width="stretch"):
             etat.deconnecter()
             st.rerun()
