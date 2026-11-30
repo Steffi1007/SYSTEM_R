@@ -6,12 +6,62 @@ import streamlit as st
 from streamlit_searchbox import st_searchbox
 
 from swime import etat, vocal
-from swime.moteur import normaliser, normaliser_serie
+from swime.moteur import MOTS_HUMEUR, normaliser, normaliser_serie
 from swime.theme import HUMEURS, appliquer_theme, compris, logo, titre_section
 
 e = st.session_state
 moteur = etat.moteur()
 e.setdefault("requete", "")
+
+MOTS_RESSENTI = {h: list(mots) for h, mots in MOTS_HUMEUR.items()}
+MOTS_RESSENTI["calme"] += [
+    "fatigue", "fatiguee", "fatigue", "epuise", "epuisee", "deborde", "debordee",
+    "stress", "stresse", "stressee", "anxieux", "anxieuse", "angoisse", "angoisse",
+    "besoin de repos", "besoin de calme", "serein", "sereine", "apaise", "apaisee",
+]
+MOTS_RESSENTI["triste"] += [
+    "deprime", "deprimee", "abattu", "abattue", "decu", "decue", "peine", "chagrin",
+    "coeur brise", "mal au coeur", "nostalgie", "j ai perdu", "manque quelqu un",
+]
+MOTS_RESSENTI["joyeux"] += [
+    "fier", "fiere", "reconnaissant", "reconnaissante", "soulagé", "soulagée",
+    "enthousiaste", "de bonne humeur", "ça va bien",
+]
+MOTS_RESSENTI["energique"] += [
+    "motive", "motivee", "determine", "determinee", "plein d energie", "pleine d energie",
+    "pret a bouger", "prete a bouger",
+]
+MOTS_RESSENTI["enerve"] += [
+    "frustre", "frustree", "irrite", "irritee", "agace", "agacee", "exaspere", "exasperee",
+]
+
+
+def humeur_decrite(texte):
+    """Repère l'humeur dominante à partir des mots du paragraphe, sans service externe."""
+    texte_norm = f" {normaliser(texte)} "
+    scores = {h: 0 for h in MOTS_RESSENTI}
+    reconnus = {h: [] for h in MOTS_RESSENTI}
+    negations = {"pas", "plus", "jamais", "aucun", "aucune", "ni", "sans"}
+
+    for humeur, mots in MOTS_RESSENTI.items():
+        for mot in set(mots):
+            terme = normaliser(mot)
+            if not terme:
+                continue
+            needle = f" {terme} "
+            debut = texte_norm.find(needle)
+            if debut < 0:
+                continue
+            avant = texte_norm[:debut].split()
+            if negations.intersection(avant[-2:]):
+                continue
+            scores[humeur] += 1
+            reconnus[humeur].append(mot)
+
+    meilleure = max(scores, key=scores.get)
+    if scores[meilleure] == 0:
+        return None, []
+    return meilleure, reconnus[meilleure]
 
 
 def suggestions_musique(texte):
@@ -55,6 +105,54 @@ def suggestions_musique(texte):
 
 
 logo()
+
+with st.expander("💭 Comment te sens-tu aujourd’hui ?", expanded=bool(e.get("description_active"))):
+    st.caption("Décris ta journée ou ton humeur. Swime repère les mots d’émotion et les genres cités.")
+    with st.form("form_description_ressenti", clear_on_submit=True):
+        description = st.text_area(
+            "Décris ce que tu ressens",
+            placeholder="Ex. Je suis fatiguée après une grosse journée et j'aimerais une musique douce pour me détendre.",
+            height=110,
+            label_visibility="collapsed",
+        )
+        envoyer_description = st.form_submit_button(
+            "✨ Me recommander des musiques", type="primary", width="stretch")
+
+    if envoyer_description:
+        description = description.strip()
+        if not description:
+            st.warning("Écris quelques mots sur ce que tu ressens.")
+        else:
+            humeur_detectee, mots_detectes = humeur_decrite(description)
+            analyse_description = moteur.analyser_requete(description)
+            e.description_active = description
+            e.humeur_description = humeur_detectee or analyse_description.humeur
+            e.genres_description = analyse_description.genres
+            e.mots_humeur_description = mots_detectes
+            # La recherche de morceau ne doit pas interférer avec le nouveau profil.
+            e.requete = ""
+            e.requete_revision = e.get("requete_revision", 0) + 1
+            e.graine = 0
+            st.rerun()
+
+    if e.get("description_active"):
+        humeur_comprise = e.get("humeur_description")
+        genres_compris = e.get("genres_description", [])
+        if humeur_comprise:
+            mots = e.get("mots_humeur_description", [])
+            detail = f" Repères : {', '.join(mots[:4])}." if mots else ""
+            st.success(f"J'ai compris : {HUMEURS[humeur_comprise]['label']}.{detail}")
+        elif genres_compris:
+            st.success(f"J'ai repéré le genre : {', '.join(genres_compris)}.")
+        else:
+            st.info("Je n'ai pas repéré d'émotion ou de genre précis. Je garde ton humeur habituelle.")
+        if st.button("Effacer cette description", key="effacer_description_ressenti"):
+            e.description_active = ""
+            e.humeur_description = None
+            e.genres_description = []
+            e.mots_humeur_description = []
+            st.rerun()
+
 col_recherche, col_vocal = st.columns([6, 1])
 
 with col_vocal:
@@ -87,12 +185,14 @@ with col_recherche:
     requete = str(valeur or "")
     e.requete = requete
 
+humeur_cible = e.get("humeur_description") or e.humeur
+genres_cibles = list(dict.fromkeys(list(e.genres) + e.get("genres_description", [])))
 resultats, req = moteur.recommander(
-    genres=e.genres, humeur=e.humeur, requete=requete, n=12, decouverte=e.decouverte,
+    genres=genres_cibles, humeur=humeur_cible, requete=requete, n=12, decouverte=e.decouverte,
     max_par_artiste=etat.max_par_artiste(),
     aleatoire=0.015 if e.graine else 0.0, seed=e.graine)
 
-humeur = req.humeur or e.humeur          # la recherche peut changer l'humeur
+humeur = req.humeur or humeur_cible      # la recherche peut préciser l'humeur
 appliquer_theme(humeur)
 
 with col_recherche:
@@ -107,11 +207,17 @@ with col_recherche:
         elements.append("📻 Avant 1980" if req.decennie == -1 else f"📻 Années {req.decennie}")
     if req.texte_libre:
         elements.append(f"🔍 « {req.texte_libre} »")
+    if e.get("humeur_description") and not req.humeur:
+        elements.append("💭 " + HUMEURS[e.humeur_description]["label"])
+    if e.get("genres_description"):
+        elements.append("🎶 " + ", ".join(e.genres_description))
     compris(elements)
 
 c_titre, c_melange = st.columns([5, 1])
 with c_titre:
-    titre_section("Pour ta recherche," if requete else "Pour toi, humeur", HUMEURS[humeur]["label"])
+    libelle = ("Selon ton ressenti," if e.get("description_active") else
+               "Pour ta recherche," if requete else "Pour toi, humeur")
+    titre_section(libelle, HUMEURS[humeur]["label"])
 with c_melange:
     if st.button("🔀 Mélanger", width="stretch"):
         e.graine = random.randint(1, 10**6)
