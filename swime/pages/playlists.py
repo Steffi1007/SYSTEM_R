@@ -134,9 +134,38 @@ if pl.empty:
     st.info("Ta playlist est vide. Ajoute des morceaux avec ➕ sur la page « Pour toi », "
             "ou génère-en une automatiquement.")
 else:
+    # Spotify ne fournit pas les fichiers audio à Swime. Son lecteur intégré
+    # permet d'écouter les titres avec les règles du compte Spotify de chacun.
+    ids_valides = {str(tid) for tid in pl["track_id"].dropna()}
+    tid_lecture = str(e.get("morceau_en_lecture", ""))
+    if tid_lecture not in ids_valides:
+        tid_lecture = str(pl.iloc[0]["track_id"])
+        e.morceau_en_lecture = tid_lecture
+    morceau_lecture = pl.loc[pl["track_id"].astype(str) == tid_lecture].iloc[0]
+    titre_section("▶", "Écouter ta playlist")
+    st.markdown(f"**{morceau_lecture['track_name']}** · "
+                f"{str(morceau_lecture['artists']).replace(';', ', ')}")
+    # Les identifiants du catalogue sont normalement des IDs Spotify nus.
+    # On tolère aussi les URI/liens pour les éventuels imports qui en contiennent.
+    match_spotify = re.search(r"(?:track/|spotify:track:)([A-Za-z0-9]+)", tid_lecture)
+    spotify_id = match_spotify.group(1) if match_spotify else tid_lecture
+    if re.fullmatch(r"[A-Za-z0-9]{22}", spotify_id):
+        url_spotify = f"https://open.spotify.com/track/{spotify_id}"
+        st.iframe(f"https://open.spotify.com/embed/track/{spotify_id}?theme=0",
+                  height=152, alt=f"Lecteur Spotify : {morceau_lecture['track_name']}")
+        st.link_button("Ouvrir et écouter sur Spotify", url_spotify,
+                       help="Ouvre le morceau dans Spotify si le lecteur intégré ne démarre pas.")
+        st.caption("La lecture intégrée est fournie par Spotify. Si elle est bloquée dans le navigateur, "
+                   "ouvre le morceau dans Spotify et connecte-toi à ton compte.")
+    else:
+        st.info("Ce morceau n'a pas d'identifiant Spotify exploitable pour le lecteur.")
+
     for i, m in pl.iterrows():
         a, b, c = st.columns([6, 3, 1])
         a.markdown(f"**{i + 1}. {m['track_name']}**  \n{m['artists'].replace(';', ', ')}")
+        if a.button("▶ Lire dans Swime", key=f"play{pid}{m['track_id']}"):
+            e.morceau_en_lecture = str(m["track_id"])
+            st.rerun()
         b.caption(f"{m['genre']} · {int(m['duration_ms'] // 60000)}:"
                   f"{int(m['duration_ms'] % 60000 // 1000):02d}")
         if c.button("🗑", key=f"del{m['track_id']}", help="Retirer"):
