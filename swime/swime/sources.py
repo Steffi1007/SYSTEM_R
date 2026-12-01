@@ -23,6 +23,8 @@ par ses COLONNES (pas par son nom) :
 """
 
 import ast
+from functools import lru_cache
+import unicodedata
 import re
 from pathlib import Path
 
@@ -383,3 +385,85 @@ def _charger_tendances(fichier, morceaux_existants):
     detail.update(morceaux=nb, texte=f"{nb:,} morceaux des tops de {len(pays)} pays "
                                      f"(du {dates.min()} au {dates.max()})")
     return agg, detail
+
+
+# ---------------------------------------------------------------------------
+# Nombre d'écoutes Spotify : deux sources historiques (facultatives).
+# Cette information est uniquement destinée à l'affichage, pas au classement.
+# ---------------------------------------------------------------------------
+def _normaliser_streams(texte):
+    texte = unicodedata.normalize("NFKC", str(texte)).casefold()
+    texte = texte.replace("’", "'").replace("–", "-").replace("—", "-")
+    return " ".join(texte.split())
+
+
+def _cle_streams(titre, artistes):
+    # Le catalogue Swime sépare les artistes par des points-virgules ;
+    # le CSV Kaggle utilise généralement des virgules.
+    noms = [_normaliser_streams(a) for a in re.split(r"[;,]", str(artistes))]
+    return _normaliser_streams(titre), tuple(sorted(a for a in noms if a))
+
+
+@lru_cache(maxsize=4)
+def _index_streams(fichier, modification, taille):
+    """Lit le CSV une fois, puis le recharge si le fichier change."""
+    for encodage in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            df = pd.read_csv(fichier, dtype=str, encoding=encodage)
+            break
+        except UnicodeDecodeError:
+            continue
+        except (OSError, ValueError, pd.errors.ParserError):
+            return {}
+    else:
+        return {}
+    colonnes = {_normaliser_streams(c): c for c in df.columns}
+    titre = colonnes.get("track") or colonnes.get("track_name")
+    artiste = colonnes.get("artist") or colonnes.get("artists")
+    streams = colonnes.get("spotify streams") or colonnes.get("spotify_streams") or colonnes.get("streams")
+    if not all((titre, artiste, streams)):
+        return {}
+    index, ambigus = {}, set()
+    for t, a, n in df[[titre, artiste, streams]].dropna().itertuples(index=False, name=None):
+        nombre = re.sub(r"[,\s]", "", str(n))
+        if not re.fullmatch(r"[0-9]+", nombre):
+            continue
+        cle = _cle_streams(t, a)
+        if not cle[0] or not cle[1]:
+            continue
+        valeur = int(nombre)
+        # En cas de doublons contradictoires, ne pas inventer de chiffre.
+        if cle in index and index[cle] != valeur:
+            ambigus.add(cle)
+        index[cle] = valeur
+    return {cle: valeur for cle, valeur in index.items() if cle not in ambigus}
+
+
+def infos_streams_spotify(titre, artistes, dossier_data=None):
+    """Renvoie (nombre, source) ou (None, None).
+
+    Priorité au relevé 2024 ; le Top 10 000 complète les titres absents.
+    Les chiffres ne sont ni additionnés ni comparés entre sources :
+    le périmètre et la date du Top 10 000 ne sont pas confirmés.
+    """
+    dossier = Path(dossier_data) if dossier_data is not None else Path(__file__).resolve().parent.parent / "data"
+    cle = _cle_streams(titre, artistes)
+    sources = (
+        ("spotify_streams.csv", "2024"),
+        ("spotify_streams_top10000.csv", "top10000"),
+    )
+    for nom, source in sources:
+        for fichier in (dossier / nom, dossier / "sources" / nom):
+            try:
+                infos = fichier.stat()
+            except OSError:
+                continue
+            index = _index_streams(str(fichier), infos.st_mtime_ns, infos.st_size)
+            if cle in index:
+                return index[cle], source
+    return None, None
+
+
+def nombre_streams_spotify(titre, artistes, dossier_data=None):
+    """Compatibilité : renvoie toujours un entier ou None."""
+    return infos_streams_spotify(titre, artistes, dossier_data)[0]
