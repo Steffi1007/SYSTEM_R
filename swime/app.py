@@ -16,6 +16,59 @@ from swime.theme import HUMEURS, appliquer_theme
 
 st.set_page_config(page_title="Swime", page_icon="🎧", layout="wide")
 e = st.session_state
+# -- Écran de chargement Swime (avant la navigation Streamlit) ----------------
+if not e.get("_catalogue_pret_session"):
+    ecran_chargement = st.empty()
+    ecran_chargement.html("""
+    <style>
+      /* La navigation de pages intégrée à Streamlit ne doit jamais apparaître. */
+      [data-testid="stSidebar"], [data-testid="stSidebarNav"],
+      [data-testid="stHeader"], [data-testid="stToolbar"], footer { display: none !important; }
+      [data-testid="stAppViewContainer"], [data-testid="stMain"], .stApp {
+        margin: 0 !important; padding: 0 !important; background: #0b0a15 !important;
+      }
+      .stSpinner { display: none !important; }
+      .swime-loader {
+        position: fixed; inset: 0; z-index: 999999;
+        display: flex; align-items: center; justify-content: center;
+        overflow: hidden; color: #f7f4ff;
+        background: radial-gradient(ellipse at 50% 42%, #30204e 0%, #171326 43%, #0b0a15 100%);
+        font-family: 'Space Grotesk', 'Segoe UI', sans-serif;
+      }
+      .swime-loader::before, .swime-loader::after {
+        content: ''; position: absolute; width: 440px; height: 440px; border-radius: 50%;
+        filter: blur(100px); opacity: .2; animation: swime-drift 5s ease-in-out infinite alternate;
+      }
+      .swime-loader::before { background: #e94d91; top: -240px; left: -130px; }
+      .swime-loader::after { background: #8462ff; right: -180px; bottom: -260px; animation-delay: -2s; }
+      .swime-loader-card { position: relative; z-index: 1; text-align: center; padding: 48px 28px; }
+      .swime-loader-brand { font-size: clamp(42px, 7vw, 68px); font-weight: 750; letter-spacing: -3px;
+        background: linear-gradient(110deg, #ff6b9f, #a788ff); color: transparent;
+        background-clip: text; -webkit-background-clip: text; }
+      .swime-loader-icon { font-size: 34px; margin-bottom: 12px; filter: drop-shadow(0 0 18px #b58aff); }
+      .swime-loader-title { margin-top: 20px; font-size: clamp(18px, 2.4vw, 24px); font-weight: 600; }
+      .swime-loader-note { margin-top: 10px; color: #b6aecb; font-size: 14px; }
+      .swime-eq { height: 42px; display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 28px; }
+      .swime-eq i { display: block; width: 5px; border-radius: 8px; background: linear-gradient(#ff6b9f, #9d7cff);
+        animation: swime-equalize .9s ease-in-out infinite alternate; }
+      .swime-eq i:nth-child(1), .swime-eq i:nth-child(7) { height: 13px; animation-delay: -.6s; }
+      .swime-eq i:nth-child(2), .swime-eq i:nth-child(6) { height: 23px; animation-delay: -.3s; }
+      .swime-eq i:nth-child(3), .swime-eq i:nth-child(5) { height: 32px; animation-delay: -.75s; }
+      .swime-eq i:nth-child(4) { height: 40px; }
+      @keyframes swime-equalize { to { transform: scaleY(.35); opacity: .65; } }
+      @keyframes swime-drift { to { transform: translate(35px, 25px) scale(1.15); } }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+    </style>
+    <div class="swime-loader">
+      <div class="swime-loader-card">
+        <div class="swime-loader-icon">🎧</div>
+        <div class="swime-loader-brand">Swime</div>
+        <div class="swime-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="swime-loader-title">On prépare ton univers musical</div>
+        <div class="swime-loader-note">La première écoute peut prendre quelques instants…</div>
+      </div>
+    </div>
+    """)
 connecte = etat.uid() is not None
 
 # -- Pages --------------------------------------------------------------------
@@ -39,7 +92,14 @@ if lien_partage:
     pages.insert(0, page_partage)
 navigation = st.navigation(pages, position="top")
 
-moteur = etat.moteur()
+if not e.get("_catalogue_pret_session"):
+    try:
+        moteur = etat.moteur()
+        e["_catalogue_pret_session"] = True
+    finally:
+        ecran_chargement.empty()
+else:
+    moteur = etat.moteur()
 e.setdefault("humeur", "fete")
 e.setdefault("graine", 0)
 e.setdefault("max_artiste", "Illimité")
@@ -74,3 +134,9 @@ if connecte:
             st.caption(f"🎶 Playlist active : **{nom_pl}** · ❤️ {len(etat.aimes())} aimés")
 
 navigation.run()
+
+
+
+
+
+
