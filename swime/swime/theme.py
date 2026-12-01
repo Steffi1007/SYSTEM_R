@@ -8,6 +8,7 @@ Thème visuel de Swime — « Neon night ».
 """
 
 import streamlit as st
+from swime.sources import infos_streams_spotify
 
 PALETTE = {
     "fond": "#0B0B1A",        # fond nuit
@@ -198,6 +199,7 @@ def carte_morceau(titre, artistes, raisons=(), match=None, annee=None):
     raisons : liste de (type, texte) venant du moteur, type = genre | humeur | recherche
     """
     icones = {"genre": "🎸", "humeur": "", "recherche": "🔍"}
+    streams, source_streams = infos_streams_spotify(titre, artistes)
     artistes = artistes.replace(";", ", ")
     if annee and annee == annee:          # annee == annee : écarte les NaN
         artistes += f" · {int(annee)}"
@@ -205,6 +207,15 @@ def carte_morceau(titre, artistes, raisons=(), match=None, annee=None):
                      for t, txt in raisons)
     if match is not None:
         badges += f'<span class="sw-badge match">{match}% match</span>'
+    if streams is not None:
+        nombre = f"{streams:,}".replace(",", " ")
+        precision = ("données 2024" if source_streams == "2024"
+                     else "Top 10 000 · date et périmètre non confirmés")
+        badges += (f'<span class="sw-badge" style="border-color:#1DB954;color:#1DB954">'
+                   f'🎧 {nombre} écoutes Spotify · {precision}</span>')
+    else:
+        badges += ('<span class="sw-badge" style="color:var(--sw-doux)">'
+                   'Écoutes Spotify : non disponibles</span>')
     return (f'<div class="sw-carte"><p class="sw-titre">{titre}</p>'
             f'<p class="sw-artiste">{artistes}</p>{badges}</div>')
 
