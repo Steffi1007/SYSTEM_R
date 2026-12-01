@@ -61,7 +61,7 @@ if not e.get("_catalogue_pret_session"):
     </style>
     <div class="swime-loader">
       <div class="swime-loader-card">
-        <div class="swime-loader-icon">🎧</div>
+        <div class="swime-loader-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#d9c6ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2.5" y="14" width="5" height="7" rx="2"/><rect x="16.5" y="14" width="5" height="7" rx="2"/></svg></div>
         <div class="swime-loader-brand">Swime</div>
         <div class="swime-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="swime-loader-title">On prépare ton univers musical</div>

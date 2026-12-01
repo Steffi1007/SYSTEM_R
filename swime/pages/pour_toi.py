@@ -193,14 +193,9 @@ def suggestions_musique(texte):
 
 logo()
 
-<<<<<<< HEAD
-with st.expander("Comment te sens-tu aujourd’hui ?", icon=":material/psychology:", expanded=bool(e.get("description_active"))):
-    st.caption("Décris ta journée ou ton humeur. Swime repère les mots d’émotion et les genres cités.")
-=======
-with st.expander("💭 Comment tu te sens aujourd’hui ?", expanded=bool(e.get("description_active"))):
+with st.expander("Comment tu te sens aujourd’hui ?", icon=":material/psychology:", expanded=bool(e.get("description_active"))):
     st.caption("Raconte ta journée, ton humeur ou l’énergie que tu aimerais retrouver. Swime adapte les sons à ton ressenti et à ton envie.")
     st.caption("Par exemple : « Je suis épuisée après cette journée, j’aimerais quelque chose pour me détendre. »")
->>>>>>> 446653e312bddd82c31260548f73f044e91e2bab
     with st.form("form_description_ressenti", clear_on_submit=True):
         description = st.text_area(
             "Décris ce que tu ressens",
@@ -209,11 +204,7 @@ with st.expander("💭 Comment tu te sens aujourd’hui ?", expanded=bool(e.get(
             label_visibility="collapsed",
         )
         envoyer_description = st.form_submit_button(
-<<<<<<< HEAD
-            "Me recommander des musiques", icon=":material/auto_awesome:", type="primary", width="stretch")
-=======
-            "✨ Trouver ma bande-son", type="primary", width="stretch")
->>>>>>> 446653e312bddd82c31260548f73f044e91e2bab
+            "Trouver ma bande-son", icon=":material/auto_awesome:", type="primary", width="stretch")
 
     if envoyer_description:
         description = description.strip()
