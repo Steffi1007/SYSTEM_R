@@ -33,8 +33,7 @@ def _empreinte(fichiers):
     return hashlib.md5(contenu + infos.encode()).hexdigest()[:12]
 
 
-@st.cache_resource(show_spinner="Swime prépare le catalogue... (le tout premier lancement "
-                                "prend 1 à 3 minutes, les suivants quelques secondes)")
+@st.cache_resource(show_spinner=False)
 def _charger(empreinte):
     cache = DOSSIER_DATA / f".cache_swime_{empreinte}.pkl"
     if cache.exists():
@@ -444,3 +443,4 @@ def grille(resultats, humeur=None, prefixe="g", colonnes=3, lecteur=True):
                 ajouter(tid)
                 st.toast(f"Ajouté à « {nom_pl} »", icon=":material/queue_music:")
                 st.rerun()
+
