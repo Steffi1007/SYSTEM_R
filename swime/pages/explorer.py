@@ -79,7 +79,7 @@ with c2:
     def ajouter_genre(g=genre):
         e.genres = e.genres + [g]
 
-    st.button(f"➕ Ajouter {genre} à mes genres", disabled=genre in e.genres,
+    st.button(f"Ajouter {genre} à mes genres", icon=":material/add:", disabled=genre in e.genres,
               on_click=ajouter_genre)
 
 titre_section("Incontournables en", genre)

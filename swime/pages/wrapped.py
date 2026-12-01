@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from swime import etat
-from swime.theme import HUMEURS, PALETTE, chiffre, couleur_humeur, styliser_figure, titre_section
+from swime.theme import HUMEURS, PALETTE, chiffre, couleur_humeur, icones_html, styliser_figure, titre_section
 
 e = st.session_state
 moteur = etat.moteur()
@@ -15,7 +15,7 @@ ids = list(etat.aimes())
 for p in etat.playlists():
     ids += donnees.morceaux_playlist(etat.db(), etat.uid(), p["id"])
 ids = list(dict.fromkeys(ids))
-titre_section("Ton Swime", "Wrapped ✨")
+titre_section("Ton Swime", "Wrapped")
 
 if len(ids) < 3:
     st.info("Aime ou ajoute au moins 3 morceaux à tes playlists pour découvrir ton Wrapped.")
@@ -32,7 +32,7 @@ st.markdown(f"""
 <div class="sw-carte" style="text-align:center;padding:28px">
   <div style="color:var(--sw-doux)">Ton humeur musicale</div>
   <div style="font-family:\'Space Grotesk\',sans-serif;font-size:3rem;font-weight:700;color:{accent};
-       text-shadow:0 0 24px {accent}">{HUMEURS[humeur]['label']}</div>
+       text-shadow:0 0 24px {accent}">{icones_html(HUMEURS[humeur]['label'])}</div>
   <div style="color:var(--sw-doux)">Ton genre n°1 : <b style="color:var(--sw-texte)">
        {genres.index[0]}</b> · Ton artiste n°1 : <b style="color:var(--sw-texte)">
        {artistes.index[0]}</b></div>

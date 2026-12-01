@@ -158,7 +158,7 @@ def main():
 
         if choix == "1":
             g = demander_genre(reco)
-            print(f"\n🎵 Recommandations en {g} :")
+            print(f"\n>> Recommandations en {g} :")
             afficher(reco.recommander_par_genre(g))
         elif choix == "2":
             g = demander_genre(reco)
@@ -166,7 +166,7 @@ def main():
             print(reco.genres_proches(g).to_string())
         elif choix == "3":
             g = demander_genre(reco)
-            print(f"\n🎵 Découverte autour de {g} :")
+            print(f"\n>> Découverte autour de {g} :")
             afficher(reco.recommander_multi_genres(g))
         elif choix == "4":
             res = reco.chercher_morceau(input("Titre du morceau : "))
@@ -182,7 +182,7 @@ def main():
             except (ValueError, KeyError):
                 print("Choix invalide.")
                 continue
-            print("\n🎵 Morceaux similaires :")
+            print("\n>> Morceaux similaires :")
             afficher(reco.recommander_par_morceau(tid))
         elif choix == "0":
             break

@@ -30,7 +30,7 @@ st.markdown(
     "- **Nouveauté** : à quel point on sort des tubes (1 − popularité moyenne)")
 
 # -- Les données ------------------------------------------------------------------
-with st.expander(f"🗂 Les données : {len(moteur.df):,} morceaux · {len(moteur.genres)} genres "
+with st.expander(icon=":material/database:", label=f"Les données : {len(moteur.df):,} morceaux · {len(moteur.genres)} genres "
                  f"· {len(moteur.rapport)} fichiers".replace(",", " "), expanded=False):
     st.caption("Swime reconnaît chaque fichier par ses colonnes, les met au même format, "
                "retrouve les genres manquants grâce aux artistes, puis supprime les doublons.")

@@ -106,7 +106,7 @@ def suggestions_musique(texte):
 
 logo()
 
-with st.expander("💭 Comment te sens-tu aujourd’hui ?", expanded=bool(e.get("description_active"))):
+with st.expander("Comment te sens-tu aujourd’hui ?", icon=":material/psychology:", expanded=bool(e.get("description_active"))):
     st.caption("Décris ta journée ou ton humeur. Swime repère les mots d’émotion et les genres cités.")
     with st.form("form_description_ressenti", clear_on_submit=True):
         description = st.text_area(
@@ -116,7 +116,7 @@ with st.expander("💭 Comment te sens-tu aujourd’hui ?", expanded=bool(e.get(
             label_visibility="collapsed",
         )
         envoyer_description = st.form_submit_button(
-            "✨ Me recommander des musiques", type="primary", width="stretch")
+            "Me recommander des musiques", icon=":material/auto_awesome:", type="primary", width="stretch")
 
     if envoyer_description:
         description = description.strip()
@@ -156,7 +156,7 @@ with st.expander("💭 Comment te sens-tu aujourd’hui ?", expanded=bool(e.get(
 col_recherche, col_vocal = st.columns([6, 1])
 
 with col_vocal:
-    with st.popover("🎤 Vocal", width="stretch"):
+    with st.popover("Vocal", icon=":material/mic:", width="stretch"):
         if vocal.whisper_disponible():
             audio = st.audio_input("Dis ce que tu veux écouter")
             if audio is not None and e.get("dernier_audio") != audio.file_id:
@@ -198,19 +198,19 @@ appliquer_theme(humeur)
 with col_recherche:
     elements = []
     if req.genres:
-        elements.append("🎸 " + ", ".join(req.genres))
+        elements.append(":material/music_note: " + ", ".join(req.genres))
     if req.humeur:
         elements.append(HUMEURS[req.humeur]["label"])
     if req.artiste:
-        elements.append("🎤 " + req.artiste)
+        elements.append(":material/person: " + req.artiste)
     if req.decennie:
-        elements.append("📻 Avant 1980" if req.decennie == -1 else f"📻 Années {req.decennie}")
+        elements.append(":material/history: Avant 1980" if req.decennie == -1 else f":material/calendar_month: Années {req.decennie}")
     if req.texte_libre:
-        elements.append(f"🔍 « {req.texte_libre} »")
+        elements.append(f":material/search: « {req.texte_libre} »")
     if e.get("humeur_description") and not req.humeur:
-        elements.append("💭 " + HUMEURS[e.humeur_description]["label"])
+        elements.append(HUMEURS[e.humeur_description]["label"])
     if e.get("genres_description"):
-        elements.append("🎶 " + ", ".join(e.genres_description))
+        elements.append(":material/queue_music: " + ", ".join(e.genres_description))
     compris(elements)
 
 c_titre, c_melange = st.columns([5, 1])
@@ -219,7 +219,7 @@ with c_titre:
                "Pour ta recherche," if requete else "Pour toi, humeur")
     titre_section(libelle, HUMEURS[humeur]["label"])
 with c_melange:
-    if st.button("🔀 Mélanger", width="stretch"):
+    if st.button("Mélanger", icon=":material/shuffle:", width="stretch"):
         e.graine = random.randint(1, 10**6)
         st.rerun()
 

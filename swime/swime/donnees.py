@@ -65,6 +65,14 @@ SCHEMA_MYSQL = [
         FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
         FOREIGN KEY (destinataire_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+    """CREATE TABLE IF NOT EXISTS ecoutes (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        utilisateur_id  INT NOT NULL,
+        track_id        VARCHAR(32) NOT NULL,
+        ecoute_le       DATETIME NOT NULL,
+        INDEX (utilisateur_id, id),
+        FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
 ]
 
 SCHEMA_SQLITE = """
@@ -99,6 +107,12 @@ CREATE TABLE IF NOT EXISTS partages (
     destinataire_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
     partage_le      TEXT NOT NULL,
     PRIMARY KEY (playlist_id, destinataire_id)
+);
+CREATE TABLE IF NOT EXISTS ecoutes (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    track_id       TEXT NOT NULL,
+    ecoute_le      TEXT NOT NULL
 );
 """
 
@@ -289,6 +303,7 @@ def exporter_donnees(con, uid):
         "pseudo": u["pseudo"], "compte_cree_le": str(u["cree_le"]),
         "profil": json.loads(u["profil"]),
         "aimes": aimes(con, uid),
+        "ecoutes_recentes": ecoutes_recentes(con, uid, GARDER_ECOUTES),
         "playlists": [{"nom": p["nom"], "morceaux": morceaux_playlist(con, uid, p["id"]),
                        "lien_public_actif": bool(p["jeton_public"])}
                       for p in mes_playlists(con, uid)],
@@ -308,6 +323,28 @@ def basculer_aime(con, uid, track_id):
         if con.execute("DELETE FROM aimes WHERE utilisateur_id = ? AND track_id = ?",
                        (uid, track_id)).rowcount == 0:
             con.execute("INSERT INTO aimes VALUES (?, ?)", (uid, track_id))
+
+
+# ---------------------------------------------------------------------------
+# Écoutes (historique « Écoutés récemment »)
+# ---------------------------------------------------------------------------
+GARDER_ECOUTES = 50      # on ne garde que les 50 dernières écoutes de chaque utilisateur
+
+
+def enregistrer_ecoute(con, uid, track_id):
+    with con.transaction():
+        con.execute("INSERT INTO ecoutes (utilisateur_id, track_id, ecoute_le) VALUES (?, ?, ?)",
+                    (uid, track_id, _maintenant()))
+        con.execute("DELETE FROM ecoutes WHERE utilisateur_id = ? AND id NOT IN ("
+                    "SELECT id FROM (SELECT id FROM ecoutes WHERE utilisateur_id = ? "
+                    "ORDER BY id DESC LIMIT ?) AS recentes)", (uid, uid, GARDER_ECOUTES))
+
+
+def ecoutes_recentes(con, uid, n=10):
+    """Les derniers sons écoutés, du plus récent au plus ancien, sans doublon."""
+    return [r["track_id"] for r in con.execute(
+        "SELECT track_id, MAX(id) AS dernier FROM ecoutes WHERE utilisateur_id = ? "
+        "GROUP BY track_id ORDER BY dernier DESC LIMIT ?", (uid, int(n)))]
 
 
 # ---------------------------------------------------------------------------

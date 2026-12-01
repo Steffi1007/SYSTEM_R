@@ -15,7 +15,7 @@ import streamlit as st
 from swime import donnees
 from swime.moteur import MoteurSwime
 from swime.sources import construire_catalogue, lister_fichiers
-from swime.theme import HUMEURS, carte_morceau
+from swime.theme import HUMEURS, carte_morceau, icone
 
 DOSSIER_DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -75,7 +75,7 @@ def db():
     try:
         return _db()
     except donnees.ErreurSwime as err:
-        st.error(f"🔌 {err}")
+        st.error(str(err), icon=":material/power_off:")
         st.stop()
 
 
@@ -94,8 +94,14 @@ def connecter(identifiant):
     e.decouverte = profil.get("decouverte", 0.3)
     e.max_artiste = profil.get("max_artiste", "Illimité")
     e.graine = 0
-    pls = donnees.mes_playlists(db(), identifiant)
-    e.playlist_active = pls[0]["id"] if pls else None
+    # On rouvre la dernière playlist utilisée (et non toujours la première)
+    ids_pl = [p["id"] for p in donnees.mes_playlists(db(), identifiant)]
+    derniere = profil.get("playlist_active")
+    e.playlist_active = derniere if derniere in ids_pl else (ids_pl[0] if ids_pl else None)
+    # Le dernier son écouté revient dans la barre « En cours d'écoute »
+    recents = donnees.ecoutes_recentes(db(), identifiant, 1)
+    e.en_cours = recents[0] if recents else None
+    e.reprise = bool(recents)          # « Reprendre l'écoute » tant qu'on n'a rien relancé
 
 
 def deconnecter():
@@ -106,7 +112,8 @@ def deconnecter():
 def sauvegarder_profil():
     e = st.session_state
     profil = {"genres": list(e.genres), "humeur": e.humeur, "decouverte": e.decouverte,
-              "max_artiste": e.get("max_artiste", "Illimité")}
+              "max_artiste": e.get("max_artiste", "Illimité"),
+              "playlist_active": e.get("playlist_active")}
     if e.get("_profil_enregistre") != profil:
         donnees.enregistrer_profil(db(), uid(), profil)
         e._profil_enregistre = profil
@@ -232,7 +239,7 @@ def _cle_youtube():
         return ""
 
 
-@st.dialog("Aperçu du clip", width="large", icon="🎬")
+@st.dialog("Aperçu du clip", width="large", icon=":material/movie:")
 def _dialogue_clip(spotify_id, titre, artistes):
     st.markdown(f"### {titre}\n{artistes}")
     api_key = _cle_youtube()
@@ -282,9 +289,124 @@ def ouvrir_apercu_clip(track_id, titre, artistes):
     _dialogue_clip(spotify_id, str(titre), str(artistes).replace(";", ", "))
 
 
+# -- En cours d'écoute -----------------------------------------------------------
+def ecouter(track_id):
+    """Lance un son : il passe dans la barre « En cours d'écoute » et dans l'historique."""
+    st.session_state.en_cours = track_id
+    st.session_state.barre_ouverte = True
+    st.session_state.reprise = False
+    if uid() is not None:
+        donnees.enregistrer_ecoute(db(), uid(), track_id)
+
+
+def _bouton_ecouter(tid, cle, libelle="Écouter"):
+    en_cours = st.session_state.get("en_cours") == tid
+    if st.button("En cours" if en_cours else libelle, key=cle, width="stretch",
+                 icon=":material/graphic_eq:" if en_cours else ":material/play_arrow:",
+                 type="primary" if en_cours else "secondary",
+                 help="Écouter ce son dans la barre en bas de l'écran"):
+        ecouter(tid)
+        st.rerun()
+
+
+CSS_BARRE = """
+<style>
+.st-key-sw_barre_ecoute {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
+  background: rgba(11, 11, 26, 0.94); backdrop-filter: blur(16px);
+  border-top: 1px solid color-mix(in srgb, var(--sw-accent) 45%, #2A2A4A);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45);
+  padding: 10px 28px 8px;
+}
+.st-key-sw_barre_ecoute [data-testid="stHorizontalBlock"] { align-items: center; }
+.sw-barre-etiquette { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--sw-accent); margin: 0; }
+.sw-barre-titre { font-weight: 600; color: var(--sw-texte); margin: 2px 0 0; font-size: 1rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-barre-artiste { color: var(--sw-doux); margin: 0; font-size: 0.85rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-key-sw_barre_ecoute iframe { border-radius: 12px; }
+/* place en bas de page pour que la barre ne cache pas le contenu */
+[data-testid="stMain"] .block-container { padding-bottom: 140px; }
+</style>
+"""
+
+
+def barre_ecoute():
+    """
+    Barre fixée en bas de toutes les pages : le son en cours, son lecteur Spotify,
+    j'aime / ajout à la playlist, et l'historique « Écoutés récemment ».
+    À appeler dans app.py AVANT navigation.run() : elle reste ainsi au même endroit
+    d'une page à l'autre, et la musique continue quand on change de page.
+    """
+    e = st.session_state
+    tid = e.get("en_cours")
+    if not tid or not e.get("barre_ouverte", True):
+        return
+    infos = morceaux([tid])
+    if infos.empty:
+        return
+    m = infos.iloc[0]
+    st.markdown(CSS_BARRE, unsafe_allow_html=True)
+    with st.container(key="sw_barre_ecoute"):
+        c_info, c_lecteur, c_actions = st.columns([2.2, 5, 2.6], gap="medium")
+        with c_info:
+            etiquette = (icone("replay") + " Reprendre l\'écoute" if e.get("reprise")
+                         else icone("graphic_eq") + " En cours d\'écoute")
+            st.markdown(f'<p class="sw-barre-etiquette">{etiquette}</p>'
+                        f'<p class="sw-barre-titre" title="{_html(m["track_name"])}">'
+                        f'{_html(m["track_name"])}</p>'
+                        f'<p class="sw-barre-artiste">'
+                        f'{_html(str(m["artists"]).replace(";", ", "))}</p>',
+                        unsafe_allow_html=True)
+        with c_lecteur:
+            st.iframe(f"https://open.spotify.com/embed/track/{tid}?theme=0", height=80)
+        with c_actions:
+            a1, a2, a3, a4 = st.columns(4)
+            if uid() is not None:
+                aime = tid in aimes()
+                if a1.button("", icon=":material/favorite:", key="barre_aime", width="stretch",
+                             type="primary" if aime else "secondary",
+                             help="Retirer des j'aime" if aime else "J'aime"):
+                    donnees.basculer_aime(db(), uid(), tid)
+                    st.rerun()
+                pid, nom_pl = playlist_active()
+                deja = tid in donnees.morceaux_playlist(db(), uid(), pid)
+                if a2.button("", icon=":material/playlist_add_check:" if deja else ":material/playlist_add:",
+                             key="barre_ajout", width="stretch",
+                             disabled=deja, help=f"Ajouter à « {nom_pl} »"):
+                    ajouter(tid)
+                    st.toast(f"Ajouté à « {nom_pl} »", icon=":material/queue_music:")
+                    st.rerun()
+                with a3.popover("", icon=":material/history:", help="Écoutés récemment"):
+                    st.markdown("**Écoutés récemment**")
+                    recents = morceaux(donnees.ecoutes_recentes(db(), uid(), 10))
+                    for i, r in recents.iterrows():
+                        t, b = st.columns([5, 1])
+                        t.markdown(f"**{r['track_name']}**  \n"
+                                   f"{str(r['artists']).replace(';', ', ')}")
+                        if b.button("", icon=":material/play_arrow:", key=f"barre_recent_{i}_{r['track_id']}",
+                                    disabled=r["track_id"] == tid):
+                            ecouter(r["track_id"])
+                            st.rerun()
+            if a4.button("", icon=":material/close:", key="barre_fermer", width="stretch",
+                         help="Fermer la barre"):
+                e.barre_ouverte = False
+                st.rerun()
+
+
+def _html(texte):
+    import html
+    return html.escape(str(texte), quote=True)
+
+
 # -- Cartes -------------------------------------------------------------------
 def grille(resultats, humeur=None, prefixe="g", colonnes=3, lecteur=True):
-    """Affiche les morceaux en cartes avec lecteur Spotify, ❤️ et ➕."""
+    """
+    Affiche les morceaux en cartes : Écouter (ouvre le son dans la barre du bas),
+    aperçu du clip, j'aime et ajout à la playlist. Le paramètre `lecteur` est gardé pour compatibilité :
+    il n'y a plus un lecteur par carte, mais un seul, dans la barre « En cours d'écoute ».
+    """
     connecte = uid() is not None
     mes_aimes = aimes() if connecte else set()
     if connecte:
@@ -299,23 +421,26 @@ def grille(resultats, humeur=None, prefixe="g", colonnes=3, lecteur=True):
                        for t, txt in raisons]
             st.markdown(carte_morceau(m["track_name"], m["artists"], raisons, m.get("match"),
                                       m.get("year")), unsafe_allow_html=True)
-            if lecteur:
-                st.iframe(f"https://open.spotify.com/embed/track/{m['track_id']}?theme=0",
-                          height=152, alt=f"Lecteur Spotify : {m['track_name']}")
-            if st.button("🎬 Aperçu du clip", key=f"{prefixe}clip{m['track_id']}",
-                         width="stretch"):
+            c_ecoute, c_clip = st.columns(2)
+            with c_ecoute:
+                _bouton_ecouter(m["track_id"], f"{prefixe}e{m['track_id']}")
+            if c_clip.button("Clip", icon=":material/movie:", key=f"{prefixe}clip{m['track_id']}",
+                             width="stretch", help="Aperçu du clip"):
                 ouvrir_apercu_clip(m["track_id"], m["track_name"], m["artists"])
             if not connecte:
                 continue
             b1, b2 = st.columns(2)
             tid = m["track_id"]
-            if b1.button("💖 Aimé" if tid in mes_aimes else "❤️ J'aime", key=f"{prefixe}l{tid}",
+            if b1.button("Aimé" if tid in mes_aimes else "J'aime", icon=":material/favorite:",
+                         type="primary" if tid in mes_aimes else "secondary", key=f"{prefixe}l{tid}",
                          width="stretch"):
                 donnees.basculer_aime(db(), uid(), tid)
                 st.rerun()
             deja = tid in dans_pl
-            if b2.button("✔ Ajouté" if deja else "➕ Playlist", key=f"{prefixe}p{tid}",
+            if b2.button("Ajouté" if deja else "Playlist",
+                         icon=":material/playlist_add_check:" if deja else ":material/playlist_add:",
+                         key=f"{prefixe}p{tid}",
                          width="stretch", disabled=deja, help=f"Ajouter à « {nom_pl} »"):
                 ajouter(tid)
-                st.toast(f"Ajouté à « {nom_pl} »", icon="🎶")
+                st.toast(f"Ajouté à « {nom_pl} »", icon=":material/queue_music:")
                 st.rerun()

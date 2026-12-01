@@ -30,14 +30,14 @@ pid, nom = etat.playlist_active()
 mes = etat.playlists()
 c1, c2 = st.columns([2, 1])
 with c1:
-    choix = st.selectbox("Playlist active (les ➕ ajoutent ici)", [p["id"] for p in mes],
+    choix = st.selectbox("Playlist active (les + ajoutent ici)", [p["id"] for p in mes],
                          index=[p["id"] for p in mes].index(pid),
                          format_func=lambda i: next(p["nom"] for p in mes if p["id"] == i))
     if choix != pid:
         e.playlist_active = choix
         st.rerun()
 with c2:
-    with st.popover("➕ Nouvelle playlist", width="stretch"):
+    with st.popover("Nouvelle playlist", icon=":material/add:", width="stretch"):
         nouveau = st.text_input("Nom", placeholder="Road trip d'été")
         if st.button("Créer", type="primary"):
             try:
@@ -47,11 +47,11 @@ with c2:
                 st.error(str(err))
 
 # -- Générateur -----------------------------------------------------------------
-with st.expander("✨ Générer une playlist automatiquement"):
+with st.expander("Générer une playlist automatiquement", icon=":material/auto_awesome:"):
     g1, g2 = st.columns(2)
     nom_gen = g1.text_input("Nom de la playlist", value="Mon mix Swime")
     humeur_gen = g2.selectbox("Humeur", list(HUMEURS), index=list(HUMEURS).index(e.humeur),
-                              format_func=lambda h: HUMEURS[h]["label"])
+                              format_func=lambda h: HUMEURS[h]["nom"])
     consigne = st.text_input("Consigne (optionnel)",
                              placeholder="rap français, style Daft Punk, pour courir...")
     minutes = st.slider("Durée", 10, 120, 30, 5, format="%d min")
@@ -66,11 +66,11 @@ with st.expander("✨ Générer une playlist automatiquement"):
             choisis.append(m["track_id"])
             total += m["duration_ms"]
         e.playlist_active = donnees.creer_playlist(con, uid, nom_gen or "Mon mix Swime", choisis)
-        st.toast(f"{len(choisis)} morceaux, {round(total / 60000)} min", icon="✨")
+        st.toast(f"{len(choisis)} morceaux, {round(total / 60000)} min", icon=":material/auto_awesome:")
         st.rerun()
 
 # -- Import d'une playlist Spotify ------------------------------------------------
-with st.expander("📥 Importer une playlist Spotify"):
+with st.expander("Importer une playlist Spotify", icon=":material/upload_file:"):
     st.markdown(
         "1. Va sur **exportify.net**, connecte-toi avec Spotify et clique sur **Export** à côté "
         "de ta playlist : tu obtiens un fichier CSV.\n"
@@ -100,7 +100,7 @@ with st.expander("📥 Importer une playlist Spotify"):
                                     value=fichier.name.rsplit(".", 1)[0][:60])
             if trouves and st.button("Importer", type="primary"):
                 e.playlist_active = donnees.creer_playlist(con, uid, nom_imp, trouves)
-                st.toast(f"{len(trouves)} morceaux importés", icon="📥")
+                st.toast(f"{len(trouves)} morceaux importés", icon=":material/upload_file:")
                 st.rerun()
 
 # -- Contenu de la playlist active ----------------------------------------------
@@ -109,14 +109,14 @@ pl = etat.morceaux(ids)
 
 t1, t2 = st.columns([4, 1])
 with t1:
-    titre_section("🎶", nom)
+    titre_section(":material/queue_music:", nom)
 with t2:
-    with st.popover("⚙️ Gérer", width="stretch"):
+    with st.popover("Gérer", icon=":material/settings:", width="stretch"):
         nv = st.text_input("Renommer", value=nom)
         if st.button("Renommer") and afficher_erreur(donnees.renommer_playlist, con, uid, pid, nv):
             st.rerun()
         st.divider()
-        if len(mes) > 1 and st.button("🗑 Supprimer cette playlist"):
+        if len(mes) > 1 and st.button("Supprimer cette playlist", icon=":material/delete:"):
             donnees.supprimer_playlist(con, uid, pid)
             e.playlist_active = None
             st.rerun()
@@ -131,7 +131,7 @@ with k3:
     chiffre("Ambiance", HUMEURS[hum]["label"] if hum else "—")
 
 if pl.empty:
-    st.info("Ta playlist est vide. Ajoute des morceaux avec ➕ sur la page « Pour toi », "
+    st.info("Ta playlist est vide. Ajoute des morceaux avec le bouton + sur la page « Pour toi », "
             "ou génère-en une automatiquement.")
 else:
     # Spotify ne fournit pas les fichiers audio à Swime. Son lecteur intégré
@@ -142,7 +142,7 @@ else:
         tid_lecture = str(pl.iloc[0]["track_id"])
         e.morceau_en_lecture = tid_lecture
     morceau_lecture = pl.loc[pl["track_id"].astype(str) == tid_lecture].iloc[0]
-    titre_section("▶", "Écouter ta playlist")
+    titre_section(":material/play_circle:", "Écouter ta playlist")
     st.markdown(f"**{morceau_lecture['track_name']}** · "
                 f"{str(morceau_lecture['artists']).replace(';', ', ')}")
     # Les identifiants du catalogue sont normalement des IDs Spotify nus.
@@ -167,22 +167,22 @@ else:
         match_id = re.search(r"(?:track/|spotify:track:)([A-Za-z0-9]+)", id_morceau)
         spotify_id = match_id.group(1) if match_id else id_morceau
         if re.fullmatch(r"[A-Za-z0-9]{22}", spotify_id):
-            a.link_button("▶ Écouter sur Spotify",
-                          f"https://open.spotify.com/track/{spotify_id}",
+            a.link_button("Écouter sur Spotify", f"https://open.spotify.com/track/{spotify_id}",
+                          icon=":material/open_in_new:",
                           help="Ouvre le lecteur Spotify pour lancer ce morceau.")
         else:
             a.caption("Lecture Spotify indisponible pour ce morceau.")
         b.caption(f"{m['genre']} · {int(m['duration_ms'] // 60000)}:"
                   f"{int(m['duration_ms'] % 60000 // 1000):02d}")
-        if c.button("🎬 Clip", key=f"clip{pid}{m['track_id']}", help="Aperçu du clip"):
+        if c.button("Clip", icon=":material/movie:", key=f"clip{pid}{m['track_id']}", help="Aperçu du clip"):
             etat.ouvrir_apercu_clip(m["track_id"], m["track_name"], m["artists"])
-        if d.button("🗑", key=f"del{m['track_id']}", help="Retirer"):
+        if d.button("", icon=":material/delete:", key=f"del{m['track_id']}", help="Retirer"):
             donnees.retirer_morceau(con, uid, pid, m["track_id"])
             st.rerun()
 
     # -- Partage --------------------------------------------------------------
     titre_section("Partager", "ta playlist")
-    st.caption("🔒 Ta playlist est privée : personne ne la voit tant que tu ne la partages pas.")
+    st.caption(":material/lock: Ta playlist est privée : personne ne la voit tant que tu ne la partages pas.")
     p1, p2 = st.columns(2)
 
     with p1:
@@ -194,7 +194,7 @@ else:
                     st.success(f"Partagée avec {ami}. Elle apparaît dans ses playlists.")
         for dest in donnees.destinataires(con, uid, pid):
             d1, d2 = st.columns([3, 1])
-            d1.markdown(f"👤 {dest}")
+            d1.markdown(f":material/person: {dest}")
             if d2.button("Retirer", key=f"unshare{dest}"):
                 donnees.retirer_partage(con, uid, pid, dest)
                 st.rerun()
@@ -217,14 +217,15 @@ else:
             image.save(tampon, format="PNG")
             st.image(tampon.getvalue(), width=200)
             if "localhost" in lien or "127.0.0.1" in lien:
-                st.caption("⚠️ Ce lien ne marche que sur cet ordinateur.")
+                st.caption(":material/warning: Ce lien ne marche que sur cet ordinateur.")
             elif re.match(r"https?://\d+\.\d+\.\d+\.\d+", lien):
-                st.caption("📶 Ce lien et ce QR code marchent sur les téléphones et PC connectés "
+                st.caption(":material/wifi: Ce lien et ce QR code marchent sur les téléphones et PC connectés "
                            "au même Wi-Fi que cet ordinateur, tant que Swime est lancé.")
 
     export = pl[["track_name", "artists", "genre"]].assign(
         lien_spotify="https://open.spotify.com/track/" + pl["track_id"])
-    st.download_button("⬇️ Exporter en CSV", export.to_csv(index=False), f"{nom}.csv", "text/csv")
+    st.download_button("Exporter en CSV", export.to_csv(index=False), f"{nom}.csv", "text/csv",
+                       icon=":material/download:")
 
     # -- Compléter --------------------------------------------------------------
     titre_section("Pour compléter", "ta playlist")
@@ -235,11 +236,11 @@ recues = donnees.partagees_avec_moi(con, uid)
 if recues:
     titre_section("Partagées", "avec moi")
     for r in recues:
-        with st.expander(f"📩 {r['nom']} — de {r['de']}"):
+        with st.expander(f"{r['nom']} — de {r['de']}", icon=":material/inbox:"):
             recus_ids = donnees.morceaux_playlist(con, uid, r["id"])
             for _, m in etat.morceaux(recus_ids).iterrows():
                 st.markdown(f"- **{m['track_name']}** · {m['artists'].replace(';', ', ')}")
-            if st.button("➕ Copier dans mes playlists", key=f"copie{r['id']}"):
+            if st.button("Copier dans mes playlists", icon=":material/playlist_add:", key=f"copie{r['id']}"):
                 e.playlist_active = donnees.creer_playlist(con, uid, f"{r['nom']} (de {r['de']})",
                                                            recus_ids)
                 st.rerun()

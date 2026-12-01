@@ -12,28 +12,28 @@ connecté ou non) et le menu Profil commun. Chaque page est un fichier de pages/
 import streamlit as st
 
 from swime import etat
-from swime.theme import HUMEURS, appliquer_theme
+from swime.theme import HUMEURS, appliquer_theme, icone
 
-st.set_page_config(page_title="Swime", page_icon="🎧", layout="wide")
+st.set_page_config(page_title="Swime", page_icon=":material/graphic_eq:", layout="wide")
 e = st.session_state
 connecte = etat.uid() is not None
 
 # -- Pages --------------------------------------------------------------------
 lien_partage = "pl" in st.query_params
-page_partage = st.Page("pages/partage.py", title="Playlist partagée", icon="📩",
+page_partage = st.Page("pages/partage.py", title="Playlist partagée", icon=":material/share:",
                        default=lien_partage)
 
 if connecte:
     pages = [
-        st.Page("pages/pour_toi.py", title="Pour toi", icon="🎧", default=not lien_partage),
-        st.Page("pages/explorer.py", title="Explorer les genres", icon="🌌"),
-        st.Page("pages/playlists.py", title="Mes playlists", icon="🎶"),
-        st.Page("pages/wrapped.py", title="Mon Wrapped", icon="✨"),
-        st.Page("pages/evaluation.py", title="Évaluation", icon="📊"),
-        st.Page("pages/compte.py", title="Mon compte", icon="👤"),
+        st.Page("pages/pour_toi.py", title="Pour toi", icon=":material/headphones:", default=not lien_partage),
+        st.Page("pages/explorer.py", title="Explorer les genres", icon=":material/explore:"),
+        st.Page("pages/playlists.py", title="Mes playlists", icon=":material/queue_music:"),
+        st.Page("pages/wrapped.py", title="Mon Wrapped", icon=":material/insights:"),
+        st.Page("pages/evaluation.py", title="Évaluation", icon=":material/analytics:"),
+        st.Page("pages/compte.py", title="Mon compte", icon=":material/account_circle:"),
     ]
 else:
-    pages = [st.Page("pages/connexion.py", title="Connexion", icon="🔐",
+    pages = [st.Page("pages/connexion.py", title="Connexion", icon=":material/login:",
                      default=not lien_partage)]
 if lien_partage:
     pages.insert(0, page_partage)
@@ -50,12 +50,12 @@ appliquer_theme(e.humeur)
 marque, espace, profil = st.columns([1.5, 6, 2.5], vertical_alignment="center")
 with marque:
     st.markdown('<p style="font-family:\'Space Grotesk\',sans-serif;font-size:1.7rem;'
-                'font-weight:700;color:var(--sw-accent);margin:0">🎧 Swime</p>',
+                'font-weight:700;color:var(--sw-accent);margin:0">' + icone("graphic_eq") + ' Swime</p>',
                 unsafe_allow_html=True)
 if connecte:
     with profil:
-        with st.popover(f"👤 {e.pseudo} · Profil", width="stretch"):
-            if st.button("Se déconnecter", width="stretch"):
+        with st.popover(f"{e.pseudo} · Profil", icon=":material/account_circle:", width="stretch"):
+            if st.button("Se déconnecter", icon=":material/logout:", width="stretch"):
                 etat.deconnecter()
                 st.rerun()
             st.markdown("### Tes préférences")
@@ -71,6 +71,10 @@ if connecte:
                              help="Pour varier les artistes, ou afficher tous les sons d'un artiste.")
             etat.sauvegarder_profil()
             _, nom_pl = etat.playlist_active()
-            st.caption(f"🎶 Playlist active : **{nom_pl}** · ❤️ {len(etat.aimes())} aimés")
+            st.caption(f":material/queue_music: Playlist active : **{nom_pl}** · :material/favorite: {len(etat.aimes())} aimés")
+
+# Barre « En cours d'écoute » : placée avant la page pour rester identique d'une page
+# à l'autre (la musique continue quand on change de page)
+etat.barre_ecoute()
 
 navigation.run()
